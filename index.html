@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dubbing player and subtitle editor</title>
+<style>
+:root{--sL:#1565c0;--sT:#8e24aa;--sO:#00838f;--bg:#f5f6f8;--fg:#1c2230;--mut:#5d6677;--card:#fff;--bd:#c9cfdb;--on:#fff0b8;--onbd:#d9a400;--ac:#1f5fbf;--sel:#1f5fbf;--bad:#b00020;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--sL:#90caf9;--sT:#ce93d8;--sO:#80deea;--bg:#14171f;--fg:#e8ebf2;--mut:#9aa3b5;--card:#1e2330;--bd:#3a4256;--on:#4a3d0a;--onbd:#e0b400;--ac:#7fb0ff;--sel:#7fb0ff;--bad:#ff8a9b}}
+:root[data-theme="dark"]{--sL:#90caf9;--sT:#ce93d8;--sO:#80deea;--bg:#14171f;--fg:#e8ebf2;--mut:#9aa3b5;--card:#1e2330;--bd:#3a4256;--on:#4a3d0a;--onbd:#e0b400;--ac:#7fb0ff;--sel:#7fb0ff;--bad:#ff8a9b}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+body{padding:8px;max-width:1100px;margin:0 auto}
+h1{font-size:18px;margin:4px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+label.btn,button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:10px 12px;font-size:15px;cursor:pointer}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) label.btn,:root:not([data-theme="light"]) button{color:#10131a}}
+button.alt{background:var(--card);color:var(--fg);border:1px solid var(--bd)}
+button.danger{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
+input[type=file]{display:none}
+label.btn:has(#fm),label.btn:has(#fc),label.btn:has(#fp),label.btn:has(#fq),label.btn:has(#fb),label.btn:has(#fbm),#savem,#cusave,#lipsave,#qsave,#trsave,#trsavem,#trcols{display:none!important}
+#top #tabs{flex-wrap:nowrap;gap:4px;overflow-x:auto}#top #tabs button{padding:8px 7px;font-size:13px;white-space:nowrap}
+#lineTb{flex-wrap:nowrap;gap:4px;overflow-x:auto}#lineTb label.btn,#lineTb button{padding:8px 8px;font-size:13px;white-space:nowrap}
+#top .row{flex-wrap:nowrap;gap:4px;overflow-x:auto}#top .row button{padding:8px 7px;font-size:13px;white-space:nowrap}#top #time{font-size:13px;white-space:nowrap}#top #cardmode{font-size:13px!important}
+.lp{font-weight:800}.sL{color:var(--sL)}.sT{color:var(--sT)}.sO{color:var(--sO)}.lp.pale{opacity:.6}
+#trBtns{flex-wrap:nowrap;gap:4px;overflow-x:auto}#trBtns button{padding:8px 7px;font-size:13px;white-space:nowrap}#top label{white-space:nowrap}
+video{width:100%;max-height:42vh;background:#000;display:block}
+#top{background:var(--bg);padding:4px 0;border-bottom:1px solid var(--bd);position:relative}
+#top button{padding:8px 10px;font-size:14px}
+#top label{font-size:14px;color:var(--mut)}
+#top.fixbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+#top.fixbar video{max-height:22vh}
+#top.fs{position:fixed;inset:0;z-index:50;overflow:auto;padding:env(safe-area-inset-top,0px) 8px env(safe-area-inset-bottom,0px)}
+#top.fs video{max-height:calc(100vh - 320px)}
+#time{font-size:15px;margin:6px 0;color:var(--mut)}
+#rail{display:none;gap:8px;overflow-x:auto;padding:8px 2px;position:relative}#rail::before,#rail::after{content:"";flex:0 0 50%}#rail.has{display:flex}body{padding-bottom:45vh}#top.fixbar video{max-height:15vh}#top.fixbar .row{margin:2px 0;gap:4px}#top.fixbar button{padding:6px 8px;font-size:13px}#top.fixbar #time{margin:2px 0}#top.fixbar input[type=range]{margin:2px 0!important}#top.fixbar #rail{padding:2px}#top.fixbar .card{flex:0 0 auto;overflow:visible;padding:4px 6px;font-size:13px}
+.card{flex:0 0 auto;white-space:nowrap;background:var(--card);border:2px solid var(--bd);border-radius:6px;padding:8px;font-size:15px;line-height:1.35;cursor:pointer}
+.card .t{font-size:12px;color:var(--mut);margin-bottom:4px}
+.card.on{background:var(--on);border-color:var(--onbd)}
+.card.sel{border-color:var(--sel);border-style:dashed}
+#ed{background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:8px;margin:6px 0;display:none}
+#ed input,#ed textarea{font-size:16px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px;padding:6px;box-sizing:border-box}
+#ed input.n{width:88px}#ed input.w{width:110px}#ed textarea{width:100%;height:84px}
+#warn{color:var(--bad);font-size:14px;min-height:18px}
+#ed select{font-size:16px;padding:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px}
+#ed button.wb{background:var(--card);color:var(--fg);border:1px solid var(--bd);padding:6px 8px;margin:2px;font-size:16px;border-radius:5px}
+#ed button.mb{padding:6px 8px;margin:2px;font-size:16px;font-weight:bold;border-radius:5px;border:1px solid #888}
+.row.one{flex-wrap:nowrap;gap:4px;overflow-x:auto;font-size:14px}
+.row.one button{padding:8px 7px;font-size:13px;white-space:nowrap}
+#ed .row.one input.n{width:58px;padding:6px 4px;font-size:15px}
+#log,#csv{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;background:var(--card);border:1px solid var(--bd);padding:8px;border-radius:6px;overflow-x:auto}
+#csv{display:none;width:100%;height:160px;box-sizing:border-box;color:var(--fg)}
+</style></head><body>
+<h1>Dubbing player and subtitle editor</h1>
+<div class="row">
+<label class="btn">1. Pick the video<input id="fv" type="file" accept="video/*,.mkv"></label>
+
+
+
+
+<button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button>
+</div>
+<div id="top">
+<video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
+<input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
+<div class="row"><button id="bpp">Play</button><button class="alt" id="bstop">Stop</button><button class="alt" id="bmute">Sound on</button><button class="alt" id="bfull">Full screen</button><button class="alt" id="undo">Undo</button></div>
+<div class="row"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><label><input type="checkbox" id="pin"> Fix the bar</label></div>
+<div class="row"><span id="time">Time: 0.00 s</span> <select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards: English + Basque</option><option value="en">Cards: English only</option><option value="eu">Cards: Basque only</option></select></div>
+<div id="rail"></div>
+<div id="tabs" class="row"><button id="t_lines">Lines</button><button id="t_marks" class="alt">Marks</button><button id="t_cu" class="alt">Close-ups</button><button id="t_lip" class="alt">Lip sounds</button><button id="t_tr" class="alt">Translation</button><button id="t_rec" class="alt">Record</button></div>
+</div>
+<div class="row" id="lineTb" data-tab="lines"><label class="btn">Pick lines<input id="fl" type="file" accept=".csv,.srt,.txt"></label><button id="add">+Line</button><button id="save">Lines CSV</button><button class="alt" id="show">CSV text</button></div>
+<div class="row" data-tab="marks"><label class="btn">Pick marks (.csv)<input id="fm" type="file" accept=".csv,.txt"></label><button id="savem">Marks CSV</button><label><input type="checkbox" id="tkM" checked> Show on cards</label></div>
+<div class="row" data-tab="cu"><label class="btn">Pick close-ups (.csv)<input id="fc" type="file" accept=".csv,.txt"></label><button id="cusave">Close-ups CSV</button><label><input type="checkbox" id="tkC" checked> Show on cards</label></div>
+<div class="row" data-tab="lip" id="lipTb"><label class="btn">Pick lip sounds (.csv)<input id="fp" type="file" accept=".csv,.txt"></label><button id="lipsave">Word sounds CSV</button><label class="btn">Pick line sounds (.csv)<input id="fq" type="file" accept=".csv,.txt"></label><button id="qsave">Line sounds CSV</button></div>
+<div class="row" data-tab="tr"><label class="btn">Pick Basque (.csv)<input id="fb" type="file" accept=".csv,.txt"></label><button id="trsave">Basque CSV</button><label class="btn">Pick Basque marks (.csv)<input id="fbm" type="file" accept=".csv,.txt"></label><button id="trsavem">Basque marks CSV</button><label><input type="checkbox" id="euA"> open sound: also the letter a</label><span id="trcols" hidden style="font-size:14px;color:var(--mut)">Text column <select id="trcT"></select> Line column <select id="trcL"></select></span></div>
+<div id="lipEd" data-tab="lip" style="margin:8px 0"><b>Lip sounds</b> <span style="font-size:13px;color:var(--mut)">tap a word to add or remove the chosen sound.</span><div class="row"><select id="lipside"><option value="en">words: English</option><option value="eu">words: Basque</option></select><select id="lipscope"><option value="line">applies to: this line only</option><option value="all">applies to: this word in every line</option></select><select id="lipset"><option value="L">sound: lips closing (L)</option><option value="T">sound: teeth on lip (T)</option><option value="O">sound: open O (O)</option></select></div><div id="lipw" style="display:flex;flex-wrap:wrap"></div></div>
+<div class="row one" id="nav"><button class="alt prevb">‹ Prev</button><select id="lsel" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select><button class="alt nextb">Next ›</button></div>
+<div data-tab="rec" id="recp" style="margin:8px 0"><b>Record</b> <span style="font-size:13px;color:var(--mut)">one audio file per take. The video plays muted while you record. Download the audio right after: it is only in the page until you close it.</span><div class="row one"><select id="rtake" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select></div><div id="rinfo" style="font-size:14px;margin:4px 0"></div><div class="row one"><button id="rrec">Record</button><button class="alt" id="rstop">Stop</button><button class="alt" id="rplay">Play take</button><button class="alt" id="rdl">Download audio</button></div><div class="row one"><label class="btn">Pick audio file<input id="rfile" type="file" accept="audio/*"></label><label><input type="checkbox" id="cdon" checked> Countdown</label><select id="cdlead" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="3">3 s</option><option value="5">5 s</option><option value="2">2 s</option></select></div></div><div id="status" style="font-size:14px;color:var(--mut)">No lines loaded.</div>
+<div id="ed">
+<div id="edt" style="font-size:14px;margin-bottom:6px"></div>
+<div class="row one" data-tab="lines">Start <input class="n" id="s" inputmode="decimal"><button class="alt" id="s-">−0.1</button><button class="alt" id="s+">+0.1</button><button class="alt" id="snow">Now</button></div>
+<div class="row one" data-tab="lines">End <input class="n" id="e" inputmode="decimal"><button class="alt" id="e-">−0.1</button><button class="alt" id="e+">+0.1</button><button class="alt" id="enow">Now</button></div>
+<div class="row" data-tab="lines">Speaker <input class="w" id="who"></div>
+<textarea id="tx" data-tab="lines"></textarea>
+<div id="warn" data-tab="lines"></div>
+<div data-tab="cu" style="margin:8px 0"><b>Close-up</b> <span style="font-size:13px;color:var(--mut)">W wide, M medium, CU close-up, N listener on screen, ? undecided. OK confirms the shown choice.</span>
+<div id="cuinfo" style="font-size:14px;margin:4px 0"></div>
+<div class="row one"><button class="alt" id="cuW">W</button><button class="alt" id="cuM">M</button><button class="alt" id="cuCU">CU</button><button class="alt" id="cuN">N</button><button class="alt" id="cuQ">?</button><button id="cuOK">OK</button></div></div>
+<div data-tab="marks" style="margin:8px 0"><b>Marks</b> <span style="font-size:13px;color:var(--mut)">tap a word to place the mark before it; tap a mark to change it. Green = sure, orange ~ = guessed.</span>
+<div id="legend" style="font-size:13px;margin:4px 0"><label><input type="checkbox" id="lipcb" checked> Show on cards:</label> <span style="background:#90caf9;color:#000;padding:1px 5px;border-radius:3px">lips closing</span> <span style="background:#ce93d8;color:#000;padding:1px 5px;border-radius:3px">teeth on lip</span> <span style="background:#80deea;color:#000;padding:1px 5px;border-radius:3px">open O</span> (coloured bold letters; paler = less sure)</div>
+<div class="row"><select id="mksel"></select><select id="mknew"><option value="yes">new marks: sure</option><option value="no">new marks: guessed</option></select><select id="mktap"><option value="remove">tap a mark: remove it</option><option value="switch">tap a mark: switch sure/guessed</option><option value="jump">tap a mark: go to its time</option><option value="now">tap a mark: set its time to the video time now</option></select></div>
+<div id="mk" style="display:flex;flex-wrap:wrap;align-items:center"></div></div>
+<div data-tab="tr" style="margin:8px 0"><b>Translation</b> <span style="font-size:13px;color:var(--mut)">English on top, your Basque in the box, sounds below. Marks in the Basque come later.</span>
+<div style="font-size:12px;color:var(--mut);margin-top:6px">English</div><div id="trsrc" style="font-size:16px;line-height:1.7;margin:2px 0"></div>
+<div style="font-size:12px;color:var(--mut);margin-top:6px">Basque (type here)</div><textarea id="trtx"></textarea>
+<div style="font-size:12px;color:var(--mut);margin-top:6px">Basque with sounds</div><div style="font-size:12px;color:var(--mut);margin-top:6px">Marks to place: tap one (the video jumps to its time), then tap the Basque word it goes before</div><div id="trpend" style="display:flex;flex-wrap:wrap;align-items:center;min-height:30px"></div><div id="trout" style="display:flex;flex-wrap:wrap;align-items:center;margin:2px 0"></div><div class="row" id="trBtns"><button class="alt" id="trsug">Suggest: line</button><button class="alt" id="trsugall">Suggest: all</button><button class="danger" id="trdel">Remove picked</button></div>
+<div style="font-size:13px;margin:4px 0"><span style="background:#90caf9;color:#000;padding:1px 5px;border-radius:3px">lips closing</span> <span style="background:#ce93d8;color:#000;padding:1px 5px;border-radius:3px">teeth on lip</span> <span style="background:#80deea;color:#000;padding:1px 5px;border-radius:3px">open</span> (coloured bold letters, read from the letters; hints only)</div></div>
+<div class="row one" data-tab="lines"><button class="alt" id="merge">Merge next</button><button class="alt" id="split">Split</button><button class="danger" id="del">Delete</button></div>
+</div>
+<textarea id="csv" readonly></textarea>
+<div id="log"></div>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),rail=$('rail'),logEl=$('log');
+let lines=[],cards=[],cur=-1,sel=-1,hist=[],vname='',lname='',downloads=null,dirty=false;
+function say(t){logEl.textContent+=t+'\n';}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+if(window.claude&&claude.use){claude.use('downloads').then(d=>{downloads=d;say(d?'download capability: available':'download capability: not available here (the CSV text box will be used)');}).catch(()=>{});}
+function snap(){hist.push(JSON.stringify({L:lines,P:lip,Q:euLip}));if(hist.length>60)hist.shift();}
+function persist(){dirty=true;try{localStorage.setItem('dub_lines',JSON.stringify({vname,lname,lines}));}catch(e){}stat();}
+function stat(){const pc=lines.filter(l=>l.cu&&l.cu.sure==='no'&&l.cu.src!=='you').length;$('status').textContent=lines.length+' lines'+(dirty?' | changed since loading: not yet downloaded':'')+(lines.some(l=>l.cu)?' | close-ups unsure and unchecked: '+pc:'');}
+let extra=[];
+function renderCu(){const l=lines[sel],ids={W:'cuW',M:'cuM',CU:'cuCU',N:'cuN','?':'cuQ'};
+  Object.keys(ids).forEach(k=>{$(ids[k]).style.outline=(l&&l.cu&&l.cu.tier===k)?'3px solid var(--ac)':'none';});
+  let t='No close-up file loaded for this line (button 4).';
+  if(l&&l.cu){const c=l.cu;t=(c.sugg!==undefined?'Machine suggestion: <b>'+esc(c.sugg)+'</b> | ':'')+'now: <b>'+esc(c.tier)+'</b> ('+(c.src==='you'?'checked by you':'not checked yet')+')<br>size '+esc(c.size||'--')+' | face in '+esc(c.face||'?')+'% of frames | '+(c.sure==='no'?'<span style="color:#d98200">UNSURE: '+esc(c.flags||'')+'</span>':'<span style="color:#2e9e4f">sure</span>');}
+  $('cuinfo').innerHTML=t;}
+function setCu(t){const l=lines[sel];if(!l||!l.cu){say('Load the close-up file first (button 4).');return;}snap();l.cu.tier=t;l.cu.src='you';persist();build();select(sel);}
+function okCu(){const l=lines[sel];if(!l||!l.cu){say('Load the close-up file first (button 4).');return;}
+  if(l.cu.tier==='?'){$('warn').textContent='Pick W, M, CU or N first: ? cannot be confirmed.';return;}snap();l.cu.src='you';persist();build();select(sel);}
+function wordsOf(t){return (t||'').split(/\s+/).filter(Boolean);}
+function renderMarks(){const box=$('mk');box.innerHTML='';const l=lines[sel];if(!l)return;l.marks=l.marks||[];const w=wordsOf(l.text);
+  const mb=m=>{const b=document.createElement('button');b.className='mb';b.textContent=m.mark+(m.sure==='no'&&m.mark.indexOf('?')<0?'~':'')+((m.time!==''&&m.time!==undefined&&m.time!==null&&isFinite(parseFloat(m.time)))?' '+parseFloat(m.time).toFixed(2)+' s':'');b.style.background=m.sure==='no'?'#ffcc80':'#a5d6a7';b.style.color='#000';b.onclick=()=>tapMark(m);box.appendChild(b);};
+  for(let p=0;p<=w.length;p++){l.marks.filter(m=>m.pos===p).forEach(mb);const b=document.createElement('button');b.className='wb';b.textContent=p<w.length?w[p]:'end';if(p<w.length&&lipOn()){const e=lipEff(w[p],l,p);if(e&&e.tag)b.innerHTML=lipSpan(w[p],e.tag,'o',e.varies);}b.onclick=()=>placeMark(p);box.appendChild(b);}}
+function placeMark(p){const l=lines[sel];if(!l)return;snap();l.marks=l.marks||[];{const tt=v.currentTime,n=wordsOf(l.text).length,mid=p>0&&p<n,okT=mid&&tt>l.start+0.05&&tt<=l.end+0.05,est=mid&&!okT;l.marks.push({pos:p,mark:$('mksel').value,sure:est?'no':$('mknew').value,source:'you',time:okT?tt.toFixed(2):(est?estT(l,p):'')});if(est)say('Mark inside the line: its time was ESTIMATED from the word position (orange). To set the real time, move the video to the exact moment and tap the mark with "set its time to the video time now".');}trSuggest(l);persist();build();select(sel);}
+function tapMark(m){const l=lines[sel];if(!l)return;if($('mktap').value==='jump'){const t=parseFloat(m.time);if(isFinite(t))v.currentTime=t;else say('This mark has no time yet: use "tap a mark: set its time to now".');return;}if($('mktap').value==='now'){if(m.pos===0){say('A mark at the start of the line has no time: only marks inside a line carry one.');return;}snap();m.time=v.currentTime.toFixed(2);m.source='you';m.sure='yes';trSync(l,m,'time');persist();build();select(sel);return;}snap();if($('mktap').value==='remove'){trSync(l,m,'del');l.marks.splice(l.marks.indexOf(m),1);}else{m.sure=m.sure==='no'?'yes':'no';m.source='you';}persist();build();select(sel);}
+function mtxt(l){const w=(l.text||'').split(/\s+/).filter(Boolean),m=(tk('tkM')?l.marks||[]:[]),out=[];for(let p=0;p<=w.length;p++){m.filter(x=>x.pos===p).forEach(x=>out.push('<b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>'));if(p<w.length)out.push(hlw(w[p],l,p));}return out.join(' ');}
+let lip={};let euLip={};
+function lipColor(w,l,p){if(!$('lipcb').checked)return '';return lipBg(w,l,p);}function lipEff(w,l,p){return (l&&l.lipx&&l.lipx[p]!==undefined)?{tag:l.lipx[p],varies:false}:lip[lk(w)];}function lipBg(w,l,p){const k=lk(w),e=lipEff(w,l,p);if(!e||!e.tag)return '';const x=e.tag.length>1?'X':e.tag,S={L:'#90caf9',T:'#ce93d8',O:'#80deea',X:'#f48fb1'},P={L:'#e3f2fd',T:'#f3e5f5',O:'#e0f7fa',X:'#fce4ec'};return e.varies?P[x]:S[x];}
+function lipOn(){return $('lipcb').checked;}
+function lipSpan(w,tag,oset,pale){const has=c=>tag.indexOf(c)>=0,cs=Array.from(w),lo=cs.map(ch=>ch.normalize('NFD')[0].toLowerCase()),col=cs.map(()=>''),low=lo.join('');for(let i=0;i<cs.length;i++){const b=lo[i];if(has('L')&&'pbm'.indexOf(b)>=0)col[i]='L';else if(has('T')&&'fv'.indexOf(b)>=0)col[i]='T';else if(has('O')&&oset.indexOf(b)>=0)col[i]='O';}const paint=(re,k)=>{const m=re.exec(low);if(m){for(let j=m.index;j<m.index+m[0].length;j++)if(!col[j])col[j]=k;}};if(has('T')&&col.indexOf('T')<0)paint(/ph|gh/,'T');if(has('O')&&col.indexOf('O')<0)paint(/aw|au|a|[eiuy]/,'O');return cs.map((ch,i)=>col[i]?'<span class="lp s'+col[i]+(pale?' pale':'')+'">'+esc(ch)+'</span>':esc(ch)).join('');}
+function lipSpanOld(w,tag,oset,pale){const has=c=>tag.indexOf(c)>=0;let out='',hit=false;for(const ch of w){const b=ch.normalize('NFD')[0].toLowerCase();let k='';if(has('L')&&'pbm'.indexOf(b)>=0)k='L';else if(has('T')&&'fv'.indexOf(b)>=0)k='T';else if(has('O')&&oset.indexOf(b)>=0)k='O';if(k){hit=true;out+='<span class="lp s'+k+(pale?' pale':'')+'">'+esc(ch)+'</span>';}else out+=esc(ch);}if(!hit){const k=tag.length?tag[0]:'';return k?'<span class="lp s'+k+(pale?' pale':'')+'">'+esc(w)+'</span>':esc(w);}return out;}
+function hlw(w,l,p){if(!lipOn())return esc(w);const e=lipEff(w,l,p);return (e&&e.tag)?lipSpan(w,e.tag,'o',e.varies):esc(w);}
+function trSync(l,m,op){const ms=l.eumarks||[];ms.filter(y=>y.source==='auto'&&y.mark===m.mark&&y.srcpos===m.pos).forEach(y=>{if(op==='del'){ms.splice(ms.indexOf(y),1);}else{const t=parseFloat(m.time);if(isFinite(t)){y.time=t;y.pos=trPosFor(l,t,trN(l));y.sure='no';}}});}
+function hlwOld(w,l,p){const c=lipColor(w,l,p);return c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w)+'</span>':esc(w);}
+function cuTag(l){if(!l.cu)return '';const c=l.cu,col=(c.src==='you'||c.sure!=='no')?'#2e9e4f':'#d98200';return ' | <b style="color:'+col+'">'+esc(c.tier)+(c.src==='you'?' \u2713':(c.sure==='no'?'~':''))+'</b>';}
+function cardHtml(l,i){return '<div class="t">'+(i+1)+(tk('tkL')?' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s':'')+(tk('tkC')?cuTag(l):'')+hdrMarks(l)+'</div>'+cardBody(l);}
+const ONOFF=/^\((ON|OFF|ON-OFF|OFF-ON|DE)\??\)$/;
+function mkHtml(x){return '<b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>';}
+function enPlain(l){const w=wordsOf(l.text),m=tk('tkM')?(l.marks||[]):[],out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push(mkHtml(x)));if(p<w.length)out.push(hlw(w[p],l,p));}return out.join(' ');}
+function euPlain(l){const w=euWords(l.eu),m=tk('tkM')?(l.eumarks||[]).filter(x=>x.pos!==null&&x.pos!==undefined):[],out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push(mkHtml(x)));if(p<w.length){out.push(lipOn()?lipSpan(w[p],euEff(l,w[p],p),$('euA').checked?'oa':'o',false):esc(w[p]));}}return out.join(' ');}
+function hdrMarks(l){return '';const m=(l.marks||[]).filter(x=>ONOFF.test(x.mark)).slice().sort((a,b)=>a.pos-b.pos);return m.map(x=>' | <b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>').join('');}
+function enPlainOld(l){return wordsOf(l.text).map((w,p)=>hlw(w,l,p)).join(' ');}
+function euPlainOld(l){return euWords(l.eu).map((w,p)=>{const c=euBg(euEff(l,w,p));return c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w)+'</span>':esc(w);}).join(' ');}
+function euMtxt(l){const w=euWords(l.eu);if(!w.length)return '';const m=(tk('tkM')?(l.eumarks||[]):[]).filter(x=>x.pos!==null&&x.pos!==undefined),out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push('<b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>'));if(p<w.length){const c=euBg(euTag(w[p]));out.push(c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w[p])+'</span>':esc(w[p]));}}return out.join(' ');}
+function cardBody(l){const sl=$('cardmode'),mode=sl?sl.value:'both',en=enPlain(l),eu=euPlain(l);if(mode==='en')return en;if(mode==='eu')return eu||'<i style="color:var(--mut)">(no Basque)</i>';return en+(eu?'<div style="border-top:1px solid var(--bd);margin-top:4px;padding-top:4px">'+eu+'</div>':'');}
+function cardHtmlOld(l,i){return '<div class="t">'+(i+1)+' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s</div>'+mtxt(l);}
+function build(){
+  rail.classList.toggle('has',lines.length>0);fillSel();const sc=rail.scrollLeft;
+  rail.innerHTML=lines.map((l,i)=>'<div class="card'+(i===sel?' sel':'')+'">'+cardHtml(l,i)+'</div>').join('');
+  cards=Array.from(rail.children);cur=-1;rail.scrollLeft=sc;
+  cards.forEach((c,j)=>c.addEventListener('click',()=>{select(j);v.currentTime=lines[j].start;}));stat();
+}
+function select(i){
+  sel=i;cards.forEach((c,j)=>c.classList.toggle('sel',j===i));
+  if(i<0||!lines[i]){$('ed').style.display='none';return;}
+  const l=lines[i];$('ed').style.display='block';
+  $('edt').textContent='Line '+(i+1)+' of '+lines.length;
+  $('s').value=l.start.toFixed(2);$('e').value=l.end.toFixed(2);$('who').value=l.who||'';$('tx').value=l.text;checkWarn();renderMarks();renderCu();renderLip();renderTr(true);$('lsel').value=i;
+}
+function checkWarn(){const l=lines[sel];let w='';if(!l)return;
+  if(l.end<=l.start)w='End is not after start.';
+  else if(lines[sel+1]&&l.end>lines[sel+1].start+0.001)w='Overlaps the next line by '+(l.end-lines[sel+1].start).toFixed(2)+' s (fine only if the source overlaps).';
+  $('warn').textContent=w;}
+function resort(obj){lines.sort((a,b)=>a.start-b.start);sel=lines.indexOf(obj);build();select(sel);}
+function commit(fn){if(sel<0)return;snap();const o=lines[sel];fn(o);persist();resort(o);}
+function num(x){const n=parseFloat(String(x).replace(',','.'));return isFinite(n)?Math.max(0,n):null;}
+$('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>o.start=n);});
+$('e').addEventListener('change',()=>{const n=num($('e').value);if(n===null){select(sel);return;}commit(o=>o.end=n);});
+$('who').addEventListener('change',()=>commit(o=>o.who=$('who').value));
+$('tx').addEventListener('change',()=>commit(o=>o.text=$('tx').value));
+$('s-').onclick=()=>commit(o=>o.start=Math.max(0,o.start-0.1));
+$('s+').onclick=()=>commit(o=>o.start=o.start+0.1);
+$('e-').onclick=()=>commit(o=>o.end=Math.max(0,o.end-0.1));
+$('e+').onclick=()=>commit(o=>o.end=o.end+0.1);
+$('snow').onclick=()=>{const t=v.currentTime;commit(o=>o.start=t);};
+$('enow').onclick=()=>{const t=v.currentTime;commit(o=>o.end=t);};
+$('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is no next line to merge with.';return;}
+  snap();const a=lines[sel],b=lines[sel+1];a.start=Math.min(a.start,b.start);a.end=Math.max(a.end,b.end);const na=a.text.trim().split(/\s+/).filter(Boolean).length;a.marks=(a.marks||[]).concat((b.marks||[]).map(x=>({...x,pos:x.pos+na})));const bl=b.lipx||{};a.lipx=a.lipx||{};Object.keys(bl).forEach(p=>{a.lipx[+p+na]=bl[p];});a.text=(a.text.trim()+' '+b.text.trim()).trim();
+  if(!a.who)a.who=b.who;if(!a.cu)a.cu=b.cu;const nE=euWords(a.eu).length;const bx=b.euLipx||{};a.euLipx=a.euLipx||{};Object.keys(bx).forEach(p=>{a.euLipx[+p+nE]=bx[p];});a.eumarks=(a.eumarks||[]).concat((b.eumarks||[]).map(x=>({...x,pos:(x.pos===null||x.pos===undefined)?null:x.pos+nE})));a.eu=((a.eu||'').trim()+' '+(b.eu||'').trim()).trim();lines.splice(sel+1,1);persist();build();select(sel);say('merged lines '+(sel+1)+' and '+(sel+2));};
+$('split').onclick=()=>{if(sel<0)return;const a=lines[sel],ta=$('tx'),k=ta.selectionStart,txt=ta.value;
+  if(!(k>0&&k<txt.trim().length)){$('warn').textContent='Tap inside the text where the line should be cut, then press Split.';return;}
+  snap();let t=v.currentTime;if(!(t>a.start+0.05&&t<a.end-0.05))t=(a.start+a.end)/2;
+  const first=txt.slice(0,k).trim(),n1=first.split(/\s+/).filter(Boolean).length,am=a.marks||[];const b={start:t,end:a.end,who:a.who,text:txt.slice(k).trim(),marks:am.filter(x=>x.pos>n1).map(x=>({...x,pos:x.pos-n1}))};a.marks=am.filter(x=>x.pos<=n1);a.end=t;a.text=first;const lx=a.lipx||{};a.lipx={};b.lipx={};Object.keys(lx).forEach(p=>{if(+p<n1)a.lipx[p]=lx[p];else b.lipx[+p-n1]=lx[p];});
+  if(a.cu)b.cu={...a.cu,sure:'no',flags:'line split',src:'auto'};if(a.eumarks){b.eumarks=a.eumarks.filter(x=>x.time!==''&&x.time>=t).map(x=>({...x,pos:null}));a.eumarks=a.eumarks.filter(x=>!(x.time!==''&&x.time>=t));}lines.splice(sel+1,0,b);persist();build();select(sel);say('split line '+(sel+1)+' at '+t.toFixed(2)+' s (video time if inside the line, else the middle)');if(a.eu)say('the Basque of this line stays on the first part; the second part has no Basque yet');};
+$('del').onclick=()=>{if(sel<0)return;if(!confirm_ok('del'))return;snap();lines.splice(sel,1);persist();const k=Math.min(sel,lines.length-1);build();select(k);};
+let armed='';function confirm_ok(k){if(armed===k){armed='';$('del').textContent='Delete';return true;}armed=k;$('del').textContent='Sure?';setTimeout(()=>{armed='';$('del').textContent='Delete';},3000);return false;}
+$('add').onclick=()=>{if(!lines.length&&!vname){}snap();const t=v.currentTime,o={start:t,end:t+2,who:'',text:''};lines.push(o);persist();resort(o);};
+$('undo').onclick=()=>{if(!hist.length){say('nothing to undo');return;}const h0=JSON.parse(hist.pop());lines=h0.L;lip=h0.P;euLip=h0.Q||{};persist();sel=Math.min(sel,lines.length-1);build();select(sel);};
+function q(s){s=String(s);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+function toCsv(){return 'line,start,end,speaker,text\n'+lines.map((l,i)=>[i+1,l.start.toFixed(3),l.end.toFixed(3),q(l.who||''),q(l.text.replace(/\s+/g,' ').trim())].join(',')).join('\n')+'\n';}
+function fname(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'transcript_checked.csv';}
+function showCsv(){const c=$('csv');c.style.display='block';c.value=toCsv();say('CSV text shown below: copy all of it and save it as '+fname()+' (lines: '+lines.length+')');}
+$('show').onclick=showCsv;
+['(OFF)','(ON)','(OFF-ON)','(ON-OFF)','W','M','CU','N','(ALDI BEREAN)','<','/','//','...','(AD LIB)','(BARRE)','(NEGAR)','(EZTULA)','(HASPERENA)','(GARRASIA)','(GIROA)','(ULERTEZINA)'].forEach(x=>{const o=document.createElement('option');o.value=o.textContent=x;$('mksel').appendChild(o);});
+$('cuW').onclick=()=>setCu('W');$('cuM').onclick=()=>setCu('M');$('cuCU').onclick=()=>setCu('CU');$('cuN').onclick=()=>setCu('N');$('cuQ').onclick=()=>setCu('?');$('cuOK').onclick=okCu;
+$('fc').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  if(!lines.length){say('Load the lines first, then the close-ups.');return;}
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
+    if(ix('line')<0||ix('tier')<0){say('ERROR: the close-up file needs the columns line and tier. Found: '+h.join(', '));return;}
+    lines.forEach(l=>delete l.cu);let ok=0,skip=[];const saved=ix('source')>=0;
+    rows.slice(1).forEach(r=>{if(r.length<2)return;const n=parseInt(r[ix('line')],10),L=lines[n-1];if(!(n>=1)||!L){skip.push(r[ix('line')]);return;}
+      const tier=(r[ix('tier')]||'').trim()||'?';
+      L.cu={tier:tier,src:saved?r[ix('source')]:'auto',size:ix('size')>=0?r[ix('size')]:'',face:ix('face_pct')>=0?r[ix('face_pct')]:'',sure:ix('sure')>=0?r[ix('sure')]:'yes',flags:ix('flags')>=0?r[ix('flags')]:''};
+      if(!saved)L.cu.sugg=tier;ok++;});
+    const pend=[];lines.forEach((l,i)=>{if(l.cu&&l.cu.sure==='no'&&l.cu.src!=='you')pend.push(i+1);});
+    build();select(sel);say('close-ups loaded: '+ok+' lines'+(skip.length?' | no such line: '+skip.join(', '):'')+' | unsure and unchecked: '+(pend.join(' ')||'none'));});});
+function fnameC(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'closeups.csv';}
+$('cusave').onclick=()=>{if(!lines.some(l=>l.cu)){say('no close-ups loaded');return;}
+  const c='line,tier,source,size,face_pct,sure,flags\n'+lines.map((l,i)=>{const u=l.cu||{tier:'?',src:'auto',size:'',face:'',sure:'no',flags:'no close-up data'};return [i+1,q(u.tier),q(u.src),q(u.size||''),q(u.face||''),u.sure,q(u.flags||'')].join(',');}).join('\n')+'\n';
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('close-up CSV text shown below: copy all of it and save it as '+fnameC());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameC(),data:c}).then(r=>say('download '+r.status+': '+fnameC()+' | '+lines.length+' lines (line numbers as shown in the page). Put it in Drive scripts/.')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+$('lipcb').addEventListener('change',()=>{build();select(sel);});
+$('fp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
+    if(ix('word')<0||ix('tag')<0){say('ERROR: the lip-sound file needs the columns word and tag. Found: '+h.join(', '));return;}
+    lip={};let n=0;rows.slice(1).forEach(r=>{if(r.length<2||!r[ix('word')])return;lip[r[ix('word')].trim().toLowerCase()]={tag:(r[ix('tag')]||'').trim(),varies:ix('varies')>=0&&(r[ix('varies')]==='1'||r[ix('varies')]==='True')};n++;});
+    const miss=new Set();lines.forEach(l=>wordsOf(l.text).forEach(w=>{const k=w.replace(/[^A-Za-z']/g,'').replace(/^'+|'+$/g,'').toLowerCase();if(k&&!(k in lip))miss.add(k);}));
+    build();select(sel);say('lip sounds loaded: '+n+' words'+(lines.length?' | words in the lines with no entry (text changed since the file was made): '+(miss.size?Array.from(miss).slice(0,12).join(', ')+(miss.size>12?' ...':''):'none'):'')+'.');});});
+function fnameM(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'marks_source.csv';}
+function marksCsv(){const rows=[];lines.forEach((l,i)=>(l.marks||[]).slice().sort((a,b)=>a.pos-b.pos).forEach(m=>rows.push([i+1,m.pos,q(m.mark),m.sure,q(m.source||'auto'),m.time||''].join(','))));
+  extra.forEach(x=>rows.push([q(x.line),x.word_index,q(x.mark),x.sure,q(x.source),x.time].join(',')));
+  return 'line,word_index,mark,sure,source,time\n'+rows.join('\n')+'\n';}
+$('savem').onclick=()=>{const n=lines.reduce((a,l)=>a+(l.marks||[]).length,0)+extra.length;if(!n){say('no marks to save');return;}
+  const c=marksCsv();
+  const fallback=()=>{const b=$('csv');b.style.display='block';b.value=c;say('marks CSV text shown below: copy all of it and save it as '+fname().replace('transcript_checked','marks_source')+' ('+n+' marks)');};
+  if(!downloads){fallback();return;}
+  downloads.save({filename:fnameM(),data:c}).then(r=>say('download '+r.status+': '+fnameM()+' | '+n+' marks (line numbers as shown in the page). Put it in Drive scripts/.')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fallback();});};
+$('save').onclick=()=>{if(!lines.length){say('no lines to save');return;}
+  if(!downloads){showCsv();return;}
+  downloads.save({filename:fname(),data:toCsv()}).then(r=>{dirty=false;stat();say('download '+r.status+': '+fname()+' | '+lines.length+' lines. Put it in Drive scripts/.');})
+  .catch(e=>{say('download not done: '+(e&&e.code?e.code:e)+'. The CSV text is shown instead.');showCsv();});};
+function csvRows(t){const out=[];let r=[],f='',qq=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(qq){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else qq=false;}else f+=c;}
+    else if(c==='"')qq=true;else if(c===','){r.push(f);f='';}
+    else if(c==='\n'){r.push(f);out.push(r);r=[];f='';}
+    else if(c!=='\r')f+=c;}
+  if(f||r.length){r.push(f);out.push(r);}return out;}
+function tsec(s){const m=s.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);return m?(+m[1])*3600+(+m[2])*60+(+m[3])+(+('0.'+m[4])):NaN;}
+function parseLines(name,t){
+  t=t.replace(/^\uFEFF/,'');const res=[];
+  if(/\.srt$/i.test(name)){
+    t.replace(/\r/g,'').split(/\n\n+/).forEach(b=>{const p=b.split('\n').filter(x=>x.trim());
+      const k=p.findIndex(x=>x.includes('-->'));if(k<0)return;
+      const [a,e]=p[k].split('-->');res.push({start:tsec(a),end:tsec(e),who:'',text:p.slice(k+1).join(' ')});});
+  }else{
+    const rows=csvRows(t),h=rows[0].map(x=>x.trim().toLowerCase());const ix=n=>h.indexOf(n);
+    if(ix('start')<0||ix('end')<0||ix('text')<0){say('ERROR: the CSV needs the columns start, end, text (speaker is optional). Found: '+h.join(', '));return[];}
+    rows.slice(1).forEach(r=>{if(r.length<3)return;res.push({start:parseFloat(r[ix('start')]),end:parseFloat(r[ix('end')]),who:ix('speaker')>=0?r[ix('speaker')]:'',text:r[ix('text')]});});
+  }
+  return res.filter(l=>isFinite(l.start)&&isFinite(l.end));
+}
+$('fv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;vname=f.name;
+  say('video chosen: '+f.name+' | '+(f.size/1e6).toFixed(1)+' MB');v.src=URL.createObjectURL(f);});
+$('fl').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;lname=f.name;
+  f.text().then(t=>{const L=parseLines(f.name,t);if(!L.length)return;lines=L.sort((a,b)=>a.start-b.start);hist=[];sel=-1;dirty=false;build();select(0);say('lines loaded: '+lines.length+' from '+f.name);});});
+$('fm').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  if(!lines.length){say('Load the lines first, then the marks.');return;}
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
+    if(ix('line')<0||ix('word_index')<0||ix('mark')<0){say('ERROR: the marks file needs the columns line, word_index, mark (sure is optional). Found: '+h.join(', '));return;}
+    lines.forEach(l=>l.marks=[]);extra=[];let ok=0,skip=[],far=0;const rowObj=r=>({line:r[ix('line')],word_index:r[ix('word_index')],mark:r[ix('mark')],sure:ix('sure')>=0?r[ix('sure')]:'yes',source:ix('source')>=0?r[ix('source')]:'auto',time:ix('time')>=0?r[ix('time')]:''});
+    rows.slice(1).forEach(r=>{if(r.length<3)return;const n=parseInt(r[ix('line')],10),L=lines[n-1];
+      if(!(n>=1)||!L){skip.push(r[ix('line')]);extra.push(rowObj(r));return;}
+      const pos=parseInt(r[ix('word_index')],10),wc=L.text.split(/\s+/).filter(Boolean).length;if(pos>wc)far++;
+      L.marks.push({pos:Math.min(pos,wc),mark:r[ix('mark')],sure:ix('sure')>=0?r[ix('sure')]:'yes',source:ix('source')>=0?r[ix('source')]:'auto',time:ix('time')>=0?r[ix('time')]:''});ok++;});
+    const nf=fillTimes();if(nf)say('marks inside a line that had no time: '+nf+' got an ESTIMATED time from the word position (orange). Correct them with "set its time to the video time now".');build();select(sel);say('marks loaded: '+ok+' on '+lines.filter(l=>l.marks.length).length+' lines ['+lines.map((l,i)=>l.marks.length?i+1:0).filter(Boolean).join(' ')+']'+(skip.length?' | not shown (no such line number): '+skip.join(', '):'')+(far?' | '+far+' marks sat beyond the last word and were put at the end':'')+'. Tap a card to edit them.');});});
+$('restore').onclick=()=>{try{const d=JSON.parse(localStorage.getItem('dub_lines')||'null');
+  if(!d||!d.lines||!d.lines.length){say('no saved session in this browser');return;}
+  lines=d.lines;lname=d.lname||lname;vname=vname||d.vname||'';hist=[];sel=-1;dirty=true;build();select(0);say('restored '+lines.length+' lines from the last session');}
+  catch(e){say('could not read the saved session');}};
+function show(i){if(i===cur)return;cur=i;cards.forEach((c,j)=>c.classList.toggle('on',j===i));
+  if(i>=0){const c=cards[i];rail.scrollTo({left:c.offsetLeft-rail.clientWidth/2+c.clientWidth/2,behavior:'smooth'});}}
+setInterval(()=>{const t=v.currentTime;let idx=-1;
+  for(let j=0;j<lines.length;j++){if(t>=lines[j].start&&t<lines[j].end){idx=j;break;}}
+  show(idx);$('time').textContent='Time: '+t.toFixed(2)+' / '+(isFinite(v.duration)?v.duration.toFixed(2):'?')+' s';if(!seeking&&isFinite(v.duration))$('seek').value=Math.round(t/v.duration*1000);},100);
+v.addEventListener('loadedmetadata',()=>say('metadata OK: '+v.duration.toFixed(2)+' s, '+v.videoWidth+'x'+v.videoHeight));
+v.addEventListener('error',()=>say('VIDEO ERROR code '+(v.error?v.error.code:'?')));
+function jump(d){v.currentTime=Math.max(0,Math.min(isFinite(v.duration)?v.duration:1e9,v.currentTime+d));}
+$('b1m').onclick=()=>jump(-1);$('b01m').onclick=()=>jump(-0.1);$('b01p').onclick=()=>jump(0.1);$('b1p').onclick=()=>jump(1);
+$('pin').addEventListener('change',()=>{$('top').classList.toggle('fixbar',$('pin').checked);});
+$('bpp').onclick=()=>{if(v.paused){v.play().catch(e=>say('play blocked: '+e));}else v.pause();};
+let seeking=false;
+$('seek').addEventListener('input',()=>{seeking=true;if(isFinite(v.duration))v.currentTime=$('seek').value/1000*v.duration;});
+$('seek').addEventListener('change',()=>{seeking=false;});
+v.onclick=()=>$('bpp').click();
+$('bmute').onclick=()=>{v.muted=!v.muted;$('bmute').textContent=v.muted?'Sound off':'Sound on';};
+function setFs(on){$('top').classList.toggle('fs',on);$('bfull').textContent=on?'Exit full screen':'Full screen';}
+$('bfull').onclick=()=>{const t=$('top');
+  if(!t.classList.contains('fs')){setFs(true);const f=t.requestFullscreen||t.webkitRequestFullscreen;if(f){try{const p=f.call(t);if(p&&p.catch)p.catch(()=>{});}catch(e){}}}
+  else{setFs(false);const x=document.exitFullscreen||document.webkitExitFullscreen;if(x&&(document.fullscreenElement||document.webkitFullscreenElement)){try{x.call(document);}catch(e){}}}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFs(false);});
+$('bstop').onclick=()=>{v.pause();v.currentTime=0;};
+v.addEventListener('play',()=>{$('bpp').textContent='Pause';});
+v.addEventListener('pause',()=>{$('bpp').textContent='Play';});
+function tk(id){const e=$(id);return e?e.checked:true;}
+const TABS=['lines','marks','cu','lip','tr','rec'];
+function showTab(t){document.querySelectorAll('[data-tab]').forEach(e=>{e.style.display=e.dataset.tab===t?'':'none';});TABS.forEach(k=>$('t_'+k).classList.toggle('alt',k!==t));}
+TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
+['tkM','tkC','cardmode'].forEach(id=>$(id).addEventListener('change',()=>build()));
+$('lipTb').appendChild($('legend'));
+function lk(w){return w.replace(/[^A-Za-z']/g,'').replace(/^'+|'+$/g,'').toLowerCase();}
+function renderLip(){const box=$('lipw');box.innerHTML='';const l=lines[sel];if(!l){box.textContent='Tap a card to choose a line.';return;}if($('lipside').value==='eu'){renderLipEu(l,box);return;}
+  wordsOf(l.text).forEach((w,pi)=>{const k=lk(w),e=lipEff(w,l,pi),b=document.createElement('button');b.innerHTML=((e&&e.tag)?lipSpan(w,e.tag,'o',e.varies):esc(w))+(e&&e.tag?' <small>('+e.tag+')</small>':'');
+    b.style.cssText='padding:6px 8px;margin:2px;font-size:16px;border-radius:5px;border:1px solid var(--bd);background:var(--card);color:var(--fg)';
+    b.onclick=()=>{if(!k)return;snap();const c0=$('lipset').value;let t=(e&&e.tag?e.tag:'').split('').filter(x=>'LTO'.indexOf(x)>=0);t=(t.indexOf(c0)>=0?t.filter(x=>x!==c0):t.concat(c0)).sort().join('');if($('lipscope').value==='line'){l.lipx=l.lipx||{};l.lipx[pi]=t;}else{lip[k]={tag:t,varies:false};lines.forEach(L=>{if(L.lipx)wordsOf(L.text).forEach((w2,p2)=>{if(lk(w2)===k)delete L.lipx[p2];});});}persist();build();select(sel);};
+    box.appendChild(b);});}
+function fnameL(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'lipsounds.csv';}
+$('lipsave').onclick=()=>{const ks=new Set(Object.keys(lip));lines.forEach(l=>wordsOf(l.text).forEach(w=>{const k=lk(w);if(k)ks.add(k);}));
+  const c='word,tag,varies,missing\n'+Array.from(ks).map(k=>{const e=lip[k];return [q(k),q(e?e.tag:''),e&&e.varies?1:0,e?0:1].join(',');}).join('\n')+'\n';
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('lip-sound CSV text shown below: copy all of it and save it as '+fnameL());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameL(),data:c}).then(r=>say('download '+r.status+': '+fnameL()+' | '+ks.size+' words. Put it in Drive scripts/.')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+function stepLine(d){if(!lines.length)return;const i=Math.max(0,Math.min(lines.length-1,(sel<0?(d>0?-1:lines.length):sel)+d));select(i);v.currentTime=lines[i].start;}
+document.querySelectorAll('.prevb').forEach(b=>{b.onclick=()=>stepLine(-1);});
+document.querySelectorAll('.nextb').forEach(b=>{b.onclick=()=>stepLine(1);});
+function fillSel(){const s=$('lsel');if(!s)return;s.innerHTML=lines.map((l,i)=>'<option value="'+i+'">'+(i+1)+' | '+l.start.toFixed(1)+' s | '+esc((l.text||'').slice(0,28))+'</option>').join('');if(sel>=0)s.value=sel;}
+$('lsel').addEventListener('change',()=>{const i=+$('lsel').value;if(lines[i]){select(i);v.currentTime=lines[i].start;}});
+function fnameQ(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'lipsounds_lines.csv';}
+$('qsave').onclick=()=>{const rows=[];lines.forEach((l,i)=>Object.keys(l.lipx||{}).map(Number).sort((a,b)=>a-b).forEach(p=>rows.push([i+1,p,q(l.lipx[p])].join(','))));
+  if(!rows.length){say('no line-only sounds to save');return;}
+  const c='line,word_index,tag\n'+rows.join('\n')+'\n';
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('line-sound CSV text shown below: copy all of it and save it as '+fnameQ());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameQ(),data:c}).then(r=>say('download '+r.status+': '+fnameQ()+' | '+rows.length+' line sounds. Put it in Drive scripts/.')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+$('fq').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(!lines.length){say('Load the lines first.');return;}
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
+    if(ix('line')<0||ix('word_index')<0||ix('tag')<0){say('ERROR: the line-sound file needs the columns line, word_index, tag. Found: '+h.join(', '));return;}
+    lines.forEach(l=>{delete l.lipx;});let ok=0;
+    rows.slice(1).forEach(r=>{const L=lines[parseInt(r[ix('line')],10)-1];if(!L||r.length<3)return;L.lipx=L.lipx||{};L.lipx[parseInt(r[ix('word_index')],10)]=(r[ix('tag')]||'').trim();ok++;});
+    build();select(sel);say('line sounds loaded: '+ok);});});
+$('nav').after($('lipEd'));
+$('lipside').addEventListener('change',()=>renderLip());
+function euEff(l,w,p){const k=lk(w);if(l&&l.euLipx&&l.euLipx[p]!==undefined)return l.euLipx[p];if(k in euLip)return euLip[k];return euTag(w);}
+function renderLipEu(l,box){euWords(l.eu).forEach((w,pi)=>{const k=lk(w),t=euEff(l,w,pi),b=document.createElement('button');b.innerHTML=(t?lipSpan(w,t,$('euA').checked?'oa':'o',false):esc(w))+(t?' <small>('+t+')</small>':'');b.style.cssText='padding:6px 8px;margin:2px;font-size:16px;border-radius:5px;border:1px solid var(--bd);background:var(--card);color:var(--fg)';
+  b.onclick=()=>{if(!k)return;snap();const c0=$('lipset').value;let a=t.split('').filter(x=>'LTO'.indexOf(x)>=0);a=(a.indexOf(c0)>=0?a.filter(x=>x!==c0):a.concat(c0)).sort().join('');if($('lipscope').value==='line'){l.euLipx=l.euLipx||{};l.euLipx[pi]=a;}else{euLip[k]=a;lines.forEach(L=>{if(L.euLipx)euWords(L.eu).forEach((w2,p2)=>{if(lk(w2)===k)delete L.euLipx[p2];});});}persist();build();select(sel);};
+  box.appendChild(b);});if(!euWords(l.eu).length)box.textContent='This line has no Basque yet.';}
+renderLip();
+showTab('lines');
+let trRaw=null;let trSel=-1;
+function euWords(t){return (t||'').split(/\s+/).filter(Boolean);}
+function euTag(w){const s=w.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return (/[pbm]/.test(s)?'L':'')+(/[fv]/.test(s)?'T':'')+((/o/.test(s)||($('euA').checked&&/a/.test(s)))?'O':'');}
+function euBg(t){if(!t||!$('lipcb').checked)return '';return {L:'#90caf9',T:'#ce93d8',O:'#80deea',X:'#f48fb1'}[t.length>1?'X':t];}
+function renderTr(force){const l=lines[sel];if(!l)return;
+  $('trsrc').innerHTML=mtxt(l)||'<i>(no text)</i>';
+  const ta=$('trtx');if(force){ta.value=l.eu||'';trSel=-1;}
+  const fresh=!l.eucarried&&(l.marks||[]).length>0;if(fresh){l.eucarried=true;trSuggest(l);}const ch=trAuto(l,euWords(ta.value).length);if(fresh||ch)persist();trDraw(l,ta.value);}
+function trFlush(){const l=lines[sel];if(l&&$('trtx').value!==(l.eu||''))l.eu=$('trtx').value;}
+function estT(l,p){const n=wordsOf(l.text).length;return (l.start+(p/Math.max(1,n))*(l.end-l.start)).toFixed(2);}
+function fillTimes(){let c=0;lines.forEach(L=>{const n=wordsOf(L.text).length;(L.marks||[]).forEach(m=>{if(m.pos>0&&m.pos<n&&!isFinite(parseFloat(m.time))){m.time=estT(L,m.pos);m.sure='no';c++;}});});return c;}
+function trMarks(l){if(!l.eumarks)l.eumarks=[];return l.eumarks;}
+function mchip(l,i){const m=l.eumarks[i],b=document.createElement('button');b.className='mb';
+  const hasT=m.time!==''&&m.time!==undefined&&m.time!==null;
+  b.textContent=m.mark+(m.sure==='no'&&m.mark.indexOf('?')<0?'~':'')+(hasT?' '+Number(m.time).toFixed(2)+' s':'');
+  b.style.background=m.sure==='no'?'#ffcc80':'#a5d6a7';b.style.color='#000';
+  if(trSel===i)b.style.outline='3px solid var(--ac)';
+  b.onclick=()=>{if(trSel===i){trSel=-1;}else{trSel=i;if(hasT)v.currentTime=Number(m.time);}renderTr(false);};return b;}
+function trDraw(l,txt){const ms=trMarks(l),w=euWords(txt),box=$('trout'),pend=$('trpend');box.innerHTML='';pend.innerHTML='';
+  ms.forEach((m,i)=>{if(m.pos===null||m.pos===undefined)pend.appendChild(mchip(l,i));});
+  if(!pend.children.length)pend.innerHTML='<span style="font-size:13px;color:var(--mut)">none</span>';
+  for(let p=0;p<=w.length;p++){ms.forEach((m,i)=>{if(m.pos!==null&&m.pos!==undefined&&Math.min(m.pos,w.length)===p)box.appendChild(mchip(l,i));});
+    const b=document.createElement('button');b.className='wb';b.textContent=p<w.length?w[p]:'end';
+    if(p<w.length&&lipOn())b.innerHTML=lipSpan(w[p],euEff(l,w[p],p),$('euA').checked?'oa':'o',false);
+    b.onclick=()=>trPlace(p);box.appendChild(b);}}
+function trPlace(p){const l=lines[sel];if(!l||trSel<0||!trMarks(l)[trSel]){say('Tap a mark first, then the Basque word it goes before.');return;}
+  snap();const m=l.eumarks[trSel];m.pos=p;m.sure='yes';m.source='you';trSel=-1;persist();renderTr(false);}
+function trN(l){return euWords(l===lines[sel]?$('trtx').value:(l.eu||'')).length;}
+function trPosFor(l,t,n){if(!n)return null;const f=(t-l.start)/Math.max(0.01,l.end-l.start);return Math.max(1,Math.min(Math.max(1,n-1),Math.round(f*n)));}
+function trAuto(l,n){let ch=0;trMarks(l).forEach(m=>{const t=parseFloat(m.time);if(m.source==='auto'&&isFinite(t)){const p=trPosFor(l,t,n);if(p!==m.pos){m.pos=p;ch++;}}});return ch;}
+function trSuggest(l){let n=0;(l.marks||[]).forEach(x=>{const t=parseFloat(x.time),tm=isFinite(t)?t:'',ms=trMarks(l);
+  if(ms.some(y=>y.mark===x.mark&&y.time===tm&&(tm!==''||y.srcpos===x.pos)))return;
+  ms.push({mark:x.mark,sure:x.sure||'no',source:'auto',time:tm,pos:(tm===''?(x.pos===0?0:null):trPosFor(l,tm,trN(l))),srcpos:x.pos});n++;});return n;}
+$('trsug').onclick=()=>{const l=lines[sel];if(!l){say('Load the lines first.');return;}snap();const n=trSuggest(l);persist();renderTr(false);say('Basque marks for line '+(sel+1)+': '+n+' carried over from the English, same time');};
+$('trsugall').onclick=()=>{if(!lines.length){say('Load the lines first.');return;}snap();let n=0;lines.forEach(l=>{n+=trSuggest(l);});persist();renderTr(false);say('Basque marks for all '+lines.length+' lines: '+n+' carried over from the English, same time');};
+$('trdel').onclick=()=>{const l=lines[sel];if(!l||trSel<0||!trMarks(l)[trSel]){say('Tap a mark first.');return;}snap();l.eumarks.splice(trSel,1);trSel=-1;persist();renderTr(false);};
+$('fbm').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(!lines.length){say('Load the lines first, then the Basque marks.');return;}
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
+    if(ix('line')<0||ix('mark')<0){say('ERROR: the Basque marks file needs the columns line and mark (word_index, sure, source, time optional). Found: '+h.join(', '));return;}
+    snap();lines.forEach(l=>{l.eumarks=[];l.eucarried=true;});let ok=0,skip=[];
+    rows.slice(1).forEach(r=>{if(r.length<2)return;const n=parseInt(r[ix('line')],10),L=lines[n-1];if(!(n>=1)||!L){skip.push(r[ix('line')]);return;}
+      const wi=ix('word_index')>=0?parseInt(r[ix('word_index')],10):NaN,tm=ix('time')>=0?parseFloat(r[ix('time')]):NaN;
+      L.eumarks.push({mark:r[ix('mark')],sure:(ix('sure')>=0&&r[ix('sure')])?r[ix('sure')]:'yes',source:(ix('source')>=0&&r[ix('source')])?r[ix('source')]:'auto',time:isFinite(tm)?tm:'',pos:isFinite(wi)?wi:null});ok++;});
+    const un=lines.reduce((a,l)=>a+(l.eumarks||[]).filter(m=>m.pos===null).length,0);
+    persist();renderTr(true);say('Basque marks loaded: '+ok+' on '+lines.filter(l=>l.eumarks&&l.eumarks.length).length+' lines | not yet on a word: '+un+(skip.length?' | not shown (no such line number): '+skip.join(', '):''));});});
+function fnameBM(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'basque_marks.csv';}
+$('trsavem').onclick=()=>{trFlush();persist();const rows=[];let un=0;
+  lines.forEach((l,i)=>(l.eumarks||[]).slice().sort((a,b)=>(a.pos===null?-1:a.pos)-(b.pos===null?-1:b.pos)).forEach(m=>{if(m.pos===null||m.pos===undefined)un++;rows.push([i+1,(m.pos===null||m.pos===undefined)?'':m.pos,q(m.mark),m.sure,q(m.source||'auto'),(m.time===''||m.time===undefined)?'':Number(m.time).toFixed(3)].join(','));}));
+  if(!rows.length){say('no Basque marks to save');return;}
+  const c='line,word_index,mark,sure,source,time\n'+rows.join('\n')+'\n';
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('Basque marks CSV text shown below: copy all of it and save it as '+fnameBM());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameBM(),data:c}).then(r=>say('download '+r.status+': '+fnameBM()+' | '+rows.length+' marks, '+un+' not yet on a word (word_index empty). Put it in Drive scripts/.')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+$('trtx').addEventListener('input',()=>renderTr(false));
+$('trtx').addEventListener('change',()=>{if(sel<0)return;commit(o=>o.eu=$('trtx').value);});
+$('euA').addEventListener('change',()=>renderTr(false));
+function trApply(){if(!trRaw||!lines.length)return;
+  const h=trRaw.h,rows=trRaw.rows,ti=+$('trcT').value,li=$('trcL').value==='-'?-1:+$('trcL').value;
+  snap();let ok=0,skip=[];lines.forEach(l=>{l.eu='';});
+  rows.forEach((r,k)=>{const n=li>=0?parseInt(r[li],10):k+1,L=lines[n-1];
+    if(!(n>=1)||!L){skip.push(li>=0?r[li]:k+1);return;}
+    L.eu=r[ti]||'';ok++;});
+  const miss=lines.map((l,i)=>l.eu?0:i+1).filter(Boolean);
+  say('Basque loaded: '+ok+' rows into '+lines.length+' lines | header row read as: '+h.join(' | ')+' | text column "'+h[ti]+'" | line column '+(li>=0?'"'+h[li]+'"':'row order (first row under the header = line 1)'));
+  say('first Basque line: '+(lines[0].eu||'(empty)').slice(0,60));
+  if(li<0&&rows.length!==lines.length)say('WARNING: '+rows.length+' Basque rows against '+lines.length+' lines: the order may not match.');
+  if(skip.length)say('no such line: '+skip.join(', '));
+  say('lines without Basque: '+(miss.join(' ')||'none'));
+  persist();build();select(sel>=0?sel:0);}
+$('fb').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  if(!lines.length){say('Load the lines first, then the Basque.');return;}
+  f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,''));
+    while(rows.length&&rows[rows.length-1].every(x=>!x.trim()))rows.pop();
+    if(rows.length<2){say('ERROR: the Basque file has no rows under the header.');return;}
+    const h=rows[0].map(x=>x.trim()),hl=h.map(x=>x.toLowerCase());
+    let ti=-1;for(const p of ['basque','eu','euskara','euskera','euskaraz','itzulpena','translation','testua','text']){ti=hl.indexOf(p);if(ti>=0)break;}
+    if(ti<0)ti=h.length-1;
+    const li0=hl.indexOf('line'),opt=h.map((x,i)=>'<option value="'+i+'">'+esc(x||'(column '+(i+1)+')')+'</option>').join('');
+    $('trcT').innerHTML=opt;$('trcT').value=ti;
+    $('trcL').innerHTML='<option value="-">row order</option>'+opt;$('trcL').value=li0>=0?li0:'-';
+    $('trcols').hidden=false;trRaw={h:h,rows:rows.slice(1)};trApply();});});
+$('trcT').addEventListener('change',trApply);$('trcL').addEventListener('change',trApply);
+function fnameB(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'basque.csv';}
+$('trsave').onclick=()=>{trFlush();persist();const n=lines.filter(l=>l.eu&&l.eu.trim()).length;if(!n){say('no Basque to save');return;}
+  const c='line,start,end,speaker,english,basque\n'+lines.map((l,i)=>[i+1,l.start.toFixed(3),l.end.toFixed(3),q(l.who||''),q(l.text.replace(/\s+/g,' ').trim()),q(l.eu||'')].join(',')).join('\n')+'\n';
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('Basque CSV text shown below: copy all of it and save it as '+fnameB());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameB(),data:c}).then(r=>say('download '+r.status+': '+fnameB()+' | '+n+' lines with Basque of '+lines.length+'. Put it in Drive scripts/ (it does not touch clipX_basque_user.csv).')).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+$('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{let d;try{d=JSON.parse(t.replace(/^\uFEFF/,''));}catch(x){say('ERROR: the project file cannot be read: '+x);return;}
+    if(!d||!Array.isArray(d.lines)){say('ERROR: this is not a project file (it has no lines).');return;}
+    lname=f.name;
+    lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
+    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];hist=[];sel=-1;dirty=false;trRaw=null;
+    lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
+    build();select(0);
+    say('project loaded: '+lines.length+' lines | marks on '+lines.filter(l=>l.marks.length).length+' | close-ups '+lines.filter(l=>l.cu).length+' | Basque on '+lines.filter(l=>l.eu.trim()).length+' | Basque marks on '+lines.filter(l=>l.eumarks.length).length+' | lip-sound words '+Object.keys(lip).length);});});
+function fnameP(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
+$('saveprj').onclick=()=>{if(!lines.length){say('no lines to save');return;}trFlush();persist();
+  const c=JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra});
+  const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('project text shown below: copy all of it and save it as '+fnameP());};
+  if(!downloads){fb();return;}
+  downloads.save({filename:fnameP(),data:c}).then(r=>{dirty=false;stat();say('download '+r.status+': '+fnameP()+' | '+lines.length+' lines. Put it in Drive output/.');}).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
+const PRE=3;let rec={},recObj=null,playA=null,mutedBefore=false,cdLast='';
+function setMute(m){v.muted=m;$('bmute').textContent=m?'Sound off':'Sound on';}
+function extOf(m){m=m||'';return /webm/.test(m)?'webm':/mp4|aac/.test(m)?'m4a':'';}
+function takesCalc(){const T=[];let cur=null;lines.forEach((l,i)=>{const w=euWords(l.eu),pl=(l.eumarks||[]).filter(m=>m.pos!==null&&m.pos!==undefined&&!ONOFF.test(m.mark)),o=[];for(let p=0;p<=w.length;p++){pl.filter(m=>Math.min(m.pos,w.length)===p).forEach(m=>o.push(m.mark+(m.sure==='no'&&m.mark.indexOf('?')<0?'~':'')));if(p<w.length)o.push(w[p]);}const rows=Math.max(1,Math.ceil(o.join(' ').length/60));let nw=!cur;if(cur){const per=Object.assign({},cur.per);per[l.who]=(per[l.who]||0)+rows;const tot=Object.keys(per).reduce((a,k)=>a+per[k],0);if(l.start-cur.end>=10||per[l.who]>5||tot>8||Object.keys(per).length>4)nw=true;}if(nw){cur={ix:[],per:{},end:0,start:l.start};T.push(cur);}cur.ix.push(i);cur.per[l.who]=(cur.per[l.who]||0)+rows;cur.end=l.end;});return T;}
+function recName(ti){const r=rec[ti],m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]:'clip')+'_take'+String(ti+1).padStart(2,'0')+'_from'+r.from.toFixed(2)+'s.'+(r.ext||'webm');}
+function recInfo(){const T=takesCalc(),ti=+$('rtake').value,k=T[ti];if(!k){$('rinfo').textContent='Load a project with Basque first (button 2).';return;}const r=rec[ti];$('rinfo').textContent='Lines '+(k.ix[0]+1)+' to '+(k.ix[k.ix.length-1]+1)+', video time '+k.start.toFixed(2)+' to '+k.end.toFixed(2)+' s. '+(r?'Audio ready: '+recName(ti)+' ('+(r.blob.size/1e3).toFixed(0)+' KB).':'No audio for this take yet.')+' Recording starts '+PRE+' s before the take.';}
+function recFill(){const T=takesCalc(),s=$('rtake'),keep=s.value;s.innerHTML=T.map((k,i)=>'<option value="'+i+'">Take '+(i+1)+' | lines '+(k.ix[0]+1)+'-'+(k.ix[k.ix.length-1]+1)+' | '+k.start.toFixed(1)+'-'+k.end.toFixed(1)+' s'+(rec[i]?' | audio':'')+'</option>').join('');if(keep&&T[+keep])s.value=keep;recInfo();}
+$('rtake').addEventListener('change',recInfo);
+function recStop(){if(playA){playA.pause();playA=null;setMute(mutedBefore);}if(recObj&&recObj.mr.state!=='inactive'){recObj.mr.stop();}else{v.pause();}}
+async function recStart(){if(recObj){say('Already recording.');return;}const T=takesCalc(),ti=+$('rtake').value,k=T[ti];if(!k){say('Load a project with lines first (button 2).');return;}if(!v.src){say('Pick the video first (button 1).');return;}if(!navigator.mediaDevices||!window.MediaRecorder){say('RECORDING NOT POSSIBLE here: no microphone or MediaRecorder in this page. Use Pick audio file with a recording made in another app.');return;}let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){say('MICROPHONE BLOCKED: '+(e&&e.name?e.name:e)+'. The page may not be allowed to use it. Use Pick audio file with a recording made in another app.');return;}const from0=Math.max(0,k.start-PRE),chunks=[],mr=new MediaRecorder(st);recObj={mr:mr,ti:ti,to:k.end+1,from:from0};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};mr.onstop=()=>{st.getTracks().forEach(x=>x.stop());v.pause();setMute(mutedBefore);const o=recObj;recObj=null;const blob=new Blob(chunks,{type:mr.mimeType}),ext=extOf(mr.mimeType);rec[o.ti]={blob:blob,url:URL.createObjectURL(blob),from:o.from,ext:ext};recFill();$('rtake').value=o.ti;recInfo();say('recorded take '+(o.ti+1)+': '+(blob.size/1e3).toFixed(0)+' KB, '+mr.mimeType+(ext?'':' | this format cannot be downloaded from the page: use Chrome or Safari')+'. Press Download audio now.');};mutedBefore=v.muted;setMute(true);v.currentTime=from0;const t0=performance.now();mr.start();try{await v.play();}catch(e){say('video play blocked: '+e);recStop();return;}if(recObj){const lag=(performance.now()-t0)/1000;recObj.from=Math.max(0,from0-lag);say('recording take '+(ti+1)+' from video time '+recObj.from.toFixed(2)+' s (start lag about '+Math.round(lag*1000)+' ms, an estimate). It stops by itself 1 s after the take, or press Stop.');}}
+$('rrec').onclick=recStart;$('rstop').onclick=recStop;
+$('rplay').onclick=async()=>{const ti=+$('rtake').value,r=rec[ti];if(!r){say('No audio for this take yet.');return;}recStop();const a=new Audio(r.url);playA=a;mutedBefore=v.muted;setMute(true);v.currentTime=r.from;a.onended=()=>{v.pause();setMute(mutedBefore);playA=null;};try{await Promise.all([v.play(),a.play()]);}catch(e){say('play blocked: '+e);}};
+$('rdl').onclick=async()=>{const ti=+$('rtake').value,r=rec[ti];if(!r){say('No audio for this take yet.');return;}if(r.up){say('This audio came from a file you picked: it is already on your device.');return;}if(!r.ext){say('This browser records a format the page cannot download. Use Chrome or Safari.');return;}if(!downloads){say('download capability not available here.');return;}try{const x=await downloads.save({filename:recName(ti),data:r.blob});say('download '+x.status+': '+recName(ti)+' | '+(r.blob.size/1e3).toFixed(0)+' KB. Put it in Drive output/recordings/.');}catch(e){say('download not done: '+(e&&e.code?e.code:e));}};
+$('rfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const T=takesCalc(),ti=+$('rtake').value,k=T[ti];if(!k){say('Load a project with lines first (button 2).');return;}rec[ti]={blob:f,url:URL.createObjectURL(f),from:k.start,ext:(f.name.split('.').pop()||'').toLowerCase(),up:true};recFill();say('audio file picked for take '+(ti+1)+': '+f.name+' | assumed to start at the take start, '+k.start.toFixed(2)+' s.');});
+function lineTxt(l){return (l.eu&&l.eu.trim())?euPlain(l):enPlain(l);}
+function cdTick(){if(recObj&&(v.currentTime>=recObj.to||v.ended))recStop();const box=$('cd');let n=0;if($('cdon').checked&&lines.length&&!v.paused){const t=v.currentTime,lead=+$('cdlead').value;let pe=0;for(let j=0;j<lines.length;j++){const l=lines[j];if(t>=l.start&&t<l.end)break;if(l.start>t){const d=l.start-t;if(l.start-pe>=2&&d<=lead)n=Math.ceil(d);break;}pe=Math.max(pe,l.end);}}const key=n?String(n):'';if(key===cdLast)return;cdLast=key;if(!n){box.style.display='none';return;}const tp=$('top').getBoundingClientRect(),r1=$('bpp').parentElement.getBoundingClientRect(),r3=$('time').parentElement.getBoundingClientRect();let mr=0;[$('undo'),$('pin').parentElement,$('cardmode')].forEach(e=>{mr=Math.max(mr,e.getBoundingClientRect().right);});const w=Math.max(36,Math.min(160,tp.right-mr-8)),h=Math.max(40,r3.bottom-r1.top);box.style.cssText='position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:6;background:var(--on);border:2px solid var(--onbd);border-radius:8px;font-weight:800;color:var(--fg);left:'+(tp.width-w-6)+'px;top:'+(r1.top-tp.top)+'px;width:'+w+'px;height:'+h+'px;font-size:'+Math.round(Math.min(h*0.8,w*0.9))+'px';box.textContent=n;}
+function cdTickOld(){if(recObj&&(v.currentTime>=recObj.to||v.ended))recStop();const box=$('cd');let h='';if($('cdon').checked&&lines.length&&!v.paused){const t=v.currentTime,lead=+$('cdlead').value;let a=-1,nx=-1;for(let j=0;j<lines.length;j++){const l=lines[j];if(t>=l.start&&t<l.end){a=j;break;}if(l.start>t){nx=j;break;}}if(a>=0){const l=lines[a],f=Math.max(0,Math.min(1,(l.end-t)/Math.max(0.01,l.end-l.start)));h='<div style="font-size:13px">Line '+(a+1)+' | '+esc(l.who||'')+' | speak now</div><div style="height:8px;background:var(--bd);border-radius:4px"><div style="height:8px;width:'+(f*100).toFixed(0)+'%;background:var(--ac);border-radius:4px"></div></div><div style="font-size:17px;margin-top:4px">'+lineTxt(l)+'</div>';}else if(nx>=0&&lines[nx].start-t<=lead){const l=lines[nx],d=l.start-t;h='<div style="font-size:30px;font-weight:800;line-height:1">'+Math.ceil(d)+'</div><div style="font-size:13px">Line '+(nx+1)+' | '+esc(l.who||'')+' in '+d.toFixed(1)+' s</div><div style="font-size:17px;margin-top:4px">'+lineTxt(l)+'</div>';}}if(h!==cdLast){cdLast=h;box.innerHTML=h;box.style.cssText=h?'display:block;background:var(--on);border:2px solid var(--onbd);border-radius:6px;padding:6px 8px;margin:4px 0':'display:none';}}
+setInterval(cdTick,60);
+if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
+say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
+if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
+say('page ready. Pick the video, then the project file (or the lines in the Lines tab).');
+</script></body></html>
