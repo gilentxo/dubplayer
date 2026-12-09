@@ -48,7 +48,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 #ed .row.one input.n{width:58px;padding:6px 4px;font-size:15px}
 #log,#csv{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;background:var(--card);border:1px solid var(--bd);padding:8px;border-radius:6px;overflow-x:auto}
 #csv{display:none;width:100%;height:160px;box-sizing:border-box;color:var(--fg)}
-@media(min-width:900px){#top.fixbar video{max-height:42vh}}
+@media (hover:hover) and (pointer:fine){#top.fixbar video{max-height:42vh}}
 </style></head><body>
 <h1>Dubbing player and subtitle editor</h1>
 <div class="row">
@@ -493,7 +493,7 @@ $('rrec').onclick=()=>{if(!recObj)goTake(+$('rtake').value);recGo('take');};
 $('rline').onclick=()=>recGo('line');
 $('rstop').onclick=()=>{if(recObj||playA){recStop();}else{v.pause();goBack();}};
 $('bstop').onclick=()=>{const rt=!$('t_rec').classList.contains('alt');if(recObj||playA){recStop();return;}v.pause();if(rt&&takesCalc().length)goBack();else{v.currentTime=0;railTo(0);}};
-$('rpause').onclick=()=>{const s=recObj;if(!s){say('Pause works while recording.');return;}if(holdT){say('Wait for the countdown to end.');return;}if(s.state==='rec'){s.state='paused';s.pauseSel=sel;segEnd();v.pause();pausePt=v.currentTime;$('rpause').textContent='Resume';say('paused at video time '+pausePt.toFixed(2)+' s. To go on from another line, tap its card, then Resume. Otherwise Resume goes on from here.');}else if(s.state==='paused'){let R=pausePt;if(sel!==s.pauseSel&&lines[sel]){R=lines[sel].start-PAD0;say('recording again from line '+(sel+1)+', video time '+Math.max(0,R).toFixed(2)+' s, to the end of the take');}R=Math.max(0,R);s.state='wait';v.currentTime=Math.max(0,R-3);holdT=R;hc=-9;if(sel!==s.pauseSel&&lines[sel]){holdFix=sel;railTo(sel);}else{const j=lines.findIndex(l=>l.end>R-3);if(j>=0)railTo(j);}v.play().catch(e=>{say('play blocked: '+e);holdT=0;s.state='paused';});$('rpause').textContent='Pause';}};
+$('rpause').onclick=()=>{const s=recObj;if(!s){say('Pause works while recording.');return;}if(holdT){say('Wait for the countdown to end.');return;}if(s.state==='rec'){s.state='paused';s.pauseSel=sel;s.tapped=-1;segEnd();v.pause();pausePt=v.currentTime;$('rpause').textContent='Resume';say('paused at video time '+pausePt.toFixed(2)+' s. To go on from another line, tap its card, then Resume. Otherwise Resume goes on from here.');}else if(s.state==='paused'){let R=pausePt;const tp=(s.tapped>=0)?s.tapped:(sel!==s.pauseSel?sel:-1);if(tp>=0&&lines[tp]){R=lines[tp].start-PAD0;say('recording again from line '+(tp+1)+', video time '+Math.max(0,R).toFixed(2)+' s, to the end of the take');}R=Math.max(0,R);s.state='wait';v.currentTime=Math.max(0,R-3);holdT=R;hc=-9;if(tp>=0&&lines[tp]){holdFix=tp;railTo(tp);}else{const j=lines.findIndex(l=>l.end>R-3);if(j>=0)railTo(j);}v.play().catch(e=>{say('play blocked: '+e);holdT=0;s.state='paused';});$('rpause').textContent='Pause';}};
 async function playMix(ti,k,a,b,jj){if(!k||!rec[ti]||!rec[ti].parts.length){say('No audio for this take yet.');return;}if(recObj){say('Stop the recording first.');return;}if(playA)recStop();lastLine=jj;let m;try{m=await mixTake(ti,k);}catch(e){say('cannot play: '+(e&&e.message?e.message:e));return;}
  const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC(),ab=ctx.createBuffer(1,m.buf.length,m.sr);ab.copyToChannel(m.buf,0);const src=ctx.createBufferSource();src.buffer=ab;src.connect(ctx.destination);const P={pause(){try{src.stop();}catch(e){}try{ctx.close();}catch(e){}clearInterval(P.t);}};playA=P;mutedBefore=v.muted;setMute(true);v.currentTime=Math.max(k.start,a);
  P.t=setInterval(()=>{if(v.currentTime>=b||v.ended){const was=playA===P;P.pause();v.pause();setMute(mutedBefore);if(was)playA=null;}},40);
@@ -518,13 +518,14 @@ setInterval(cdTick,60);
 /* cards: slide ahead, highlight exactly at the start; no highlight during the run-up */
 const _show=show;show=function(i){if(!holdT)return _show(i);cards.forEach(c=>c.classList.remove('on'));if((recObj&&recObj.mode==='line')||holdFix>=0)return;if(i>=0&&i!==hc){hc=i;railTo(i);}};
 v.addEventListener('seeked',()=>{preJ=-1;});
+rail.addEventListener('click',e=>{const c=e.target.closest('.card');if(c&&recObj&&recObj.state==='paused')recObj.tapped=cards.indexOf(c);},true);
 setInterval(()=>{if(!lines.length)return;const t=v.currentTime;let idx=-1,nx=-1;if(skipL>=0&&(!lines[skipL]||t>=lines[skipL].end||t<lines[skipL].start))skipL=-1;for(let j=0;j<lines.length;j++){const l=lines[j];if(j===skipL)continue;if(vf&&l.who!==vf)continue;if(recObj&&recObj.mode==='line'&&j!==recObj.j)continue;if(t>=l.start&&t<l.end){idx=j;break;}if(l.start>t){nx=j;break;}}if(!v.paused&&!(holdT&&(holdFix>=0||(recObj&&recObj.mode==='line')))&&nx>=0&&lines[nx].start-t<=(vf?2:0.7)&&nx!==preJ){preJ=nx;railTo(nx);}show(idx);},30);
 setInterval(()=>{if(!recObj)holdT=0;if(holdT&&recObj&&v.currentTime>=holdT){holdT=0;holdFix=-1;cur=-2;segBegin();}},30);
 let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v.pause();goBack();}busyPrev=b;},200);
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 08-Dec voices 13');
+say('page version: 08-Dec voices 14');
 if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
