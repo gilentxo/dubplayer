@@ -471,7 +471,7 @@ function wavBlob(buf,sr){const n=buf.length,ab=new ArrayBuffer(44+n*2),dv=new Da
 /* recording sessions */
 function segBegin(){const s=recObj;if(!s)return;const chunks=[],mr=new MediaRecorder(s.st);s.mr=mr;s.chunks=chunks;s.state='rec';mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};s.segFrom=v.currentTime;mr.start();$('rpause').textContent='Pause';say('recording from video time '+s.segFrom.toFixed(2)+' s'+(s.who==='*'?'':' (voice '+s.who+')'));}
 function segEnd(done){const s=recObj;if(!s||!s.mr||s.mr.state==='inactive'){if(done)done();return;}const mr=s.mr,from=s.segFrom,to=v.currentTime,chunks=s.chunks;mr.onstop=()=>{const blob=new Blob(chunks,{type:mr.mimeType}),ext=extOf(mr.mimeType),r=rec[s.ti]=rec[s.ti]||{parts:[]};r.parts.push({blob:blob,url:URL.createObjectURL(blob),from:from,to:to,ext:ext,who:s.who,full:s.mode==='line',clearTo:s.mode==='line'?s.to:null});recSave(s.ti);say('part saved: video time '+from.toFixed(2)+' to '+to.toFixed(2)+' s, '+(blob.size/1e3).toFixed(0)+' KB'+(ext?'':' | this browser format cannot be decoded for the final take: use Chrome'));if(done)done();};mr.stop();}
-function endSession(){const s=recObj;if(!s||s.ending)return;s.ending=true;segEnd(()=>{s.st.getTracks().forEach(x=>x.stop());v.pause();setMute(mutedBefore);lastLine=s.mode==='line'?s.j:-1;recObj=null;holdT=0;vf='';recFill();$('rtake').value=s.ti;recInfo();const k=takesCalc()[s.ti];say('take '+(s.ti+1)+': '+(k?takeState(s.ti,k):'?'));});}
+function endSession(){const s=recObj;if(!s||s.ending)return;s.ending=true;segEnd(()=>{s.st.getTracks().forEach(x=>x.stop());v.pause();setMute(mutedBefore);lastLine=s.mode==='line'?-2:-1;recObj=null;holdT=0;vf='';recFill();$('rtake').value=s.ti;recInfo();const k=takesCalc()[s.ti];say('take '+(s.ti+1)+': '+(k?takeState(s.ti,k):'?'));});}
 function recStop(){if(playA){playA.pause();playA=null;setMute(mutedBefore);}if(recObj)endSession();else v.pause();}
 async function recGo(mode){if(recObj){say('Already recording.');return;}const T=takesCalc();let ti=+$('rtake').value,j=-1;
  if(mode==='line'){j=sel;if(j<0||!lines[j]){say('Tap the card of the line to record first.');return;}ti=T.findIndex(k=>k.ix.indexOf(j)>=0);}
@@ -482,11 +482,11 @@ async function recGo(mode){if(recObj){say('Already recording.');return;}const T=
  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){say('MICROPHONE BLOCKED: '+(e&&e.name?e.name:e));return;}
  if(mode==='take'){if(who==='*')rec[ti]={parts:[]};else{rec[ti]=rec[ti]||{parts:[]};rec[ti].parts=rec[ti].parts.filter(p=>p.who!==who);}}else rec[ti]=rec[ti]||{parts:[]};
  vf=who==='*'?'':who;recObj={ti:ti,st:st,mode:mode,who:who,j:j,to:mode==='line'?Math.max(lines[j].end+PAD1,Math.min(lines[j].end+2,(k.ix[k.ix.indexOf(j)+1]!==undefined?lines[k.ix[k.ix.indexOf(j)+1]].start-0.05:1e9))):k.end+1,state:'rec',mr:null,chunks:[],segFrom:0};mutedBefore=v.muted;setMute(true);$('rtake').value=ti;
- if(mode==='line'){const R=Math.max(0,lines[j].start-PAD0);recObj.state='wait';v.currentTime=Math.max(0,R-3);holdT=R;hc=-9;select(j);railTo(j);try{await v.play();}catch(e){say('video play blocked: '+e);endSession();return;}say('recording line '+(j+1)+' only: countdown, then speak.');}
+ if(mode==='line'){const R=Math.max(0,lines[j].start-PAD0);recObj.state='wait';v.currentTime=Math.max(0,R-3);holdT=R;hc=-9;cards.forEach(c=>c.classList.remove('sel'));railTo(j);try{await v.play();}catch(e){say('video play blocked: '+e);endSession();return;}say('recording line '+(j+1)+' only: countdown, then speak.');}
  else{v.currentTime=Math.max(0,k.start-PRE);try{await v.play();}catch(e){say('video play blocked: '+e);endSession();return;}segBegin();say('recording take '+(ti+1)+(who==='*'?'':' (voice '+who+' only)')+'. It stops by itself 1 s after the take, or press Stop.');}}
 function railTo(i){const c=cards[i];if(c)rail.scrollTo({left:c.offsetLeft-rail.clientWidth/2+c.clientWidth/2,behavior:'smooth'});}
 function goTake(ti){const T=takesCalc(),k=T[ti];if(!k)return;v.currentTime=Math.max(0,k.start-PRE);select(k.ix[0]);railTo(k.ix[0]);}
-function goBack(){if(lastLine>=0&&lines[lastLine]){v.currentTime=Math.max(0,lines[lastLine].start-PRE);select(lastLine);railTo(lastLine);}else goTake(+$('rtake').value);}
+function goBack(){if(lastLine===-2){v.pause();if(lines[sel]){select(sel);railTo(sel);}return;}if(lastLine>=0&&lines[lastLine]){v.currentTime=Math.max(0,lines[lastLine].start-PRE);select(lastLine);railTo(lastLine);}else goTake(+$('rtake').value);}
 $('rtake').addEventListener('change',()=>{lastLine=-1;recInfo();goTake(+$('rtake').value);});
 $('rrec').onclick=()=>{if(!recObj)goTake(+$('rtake').value);recGo('take');};
 $('rline').onclick=()=>recGo('line');
@@ -515,15 +515,15 @@ function cdTick(){if(recObj&&recObj.state!=='wait'&&(v.currentTime>=recObj.to||v
  box.style.cssText='position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:6;background:var(--on);border:2px solid var(--onbd);border-radius:8px;font-weight:800;color:var(--fg);left:'+(tp.width-w-6)+'px;top:'+(r1.top-tp.top)+'px;width:'+w+'px;height:'+h+'px;font-size:'+Math.round(Math.min(h*0.8,w*0.9))+'px';box.textContent=n;}
 setInterval(cdTick,60);
 /* cards: slide ahead, highlight exactly at the start; no highlight during the run-up */
-const _show=show;show=function(i){if(!holdT)return _show(i);cards.forEach(c=>c.classList.remove('on'));if(i>=0&&i!==hc){hc=i;railTo(i);}};
+const _show=show;show=function(i){if(!holdT)return _show(i);cards.forEach(c=>c.classList.remove('on'));if(recObj&&recObj.mode==='line')return;if(i>=0&&i!==hc){hc=i;railTo(i);}};
 v.addEventListener('seeked',()=>{preJ=-1;});
-setInterval(()=>{if(!lines.length)return;const t=v.currentTime;let idx=-1,nx=-1;for(let j=0;j<lines.length;j++){const l=lines[j];if(vf&&l.who!==vf)continue;if(t>=l.start&&t<l.end){idx=j;break;}if(l.start>t){nx=j;break;}}if(!v.paused&&nx>=0&&lines[nx].start-t<=0.7&&nx!==preJ){preJ=nx;railTo(nx);}show(idx);},30);
+setInterval(()=>{if(!lines.length)return;const t=v.currentTime;let idx=-1,nx=-1;for(let j=0;j<lines.length;j++){const l=lines[j];if(vf&&l.who!==vf)continue;if(t>=l.start&&t<l.end){idx=j;break;}if(l.start>t){nx=j;break;}}if(!v.paused&&!(holdT&&recObj&&recObj.mode==='line')&&nx>=0&&lines[nx].start-t<=0.7&&nx!==preJ){preJ=nx;railTo(nx);}show(idx);},30);
 setInterval(()=>{if(!recObj)holdT=0;if(holdT&&recObj&&v.currentTime>=holdT){holdT=0;cur=-2;segBegin();}},30);
 let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v.pause();goBack();}busyPrev=b;},200);
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 08-Dec voices 8');
+say('page version: 08-Dec voices 9');
 if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
