@@ -59,7 +59,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 
 <button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button>
 </div>
-<div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div></details></div>
+<div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div><div class="row"><button class="alt" id="gdfb">Choose basque-dubbing folder</button><button class="alt" id="gdfp">Choose projects folder</button></div><div id="gdfinfo" style="font-size:12px;color:var(--mut)"></div></details></div>
 <div id="top">
 <video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
 <input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
@@ -568,7 +568,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 16-Dec drive 20');
+say('page version: 16-Dec drive 22');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -586,10 +586,23 @@ async function gdReady(){const c=gdCfgGet();if(!c.cid||!c.key||!c.app)throw new 
     error_callback:e=>{if(gdRej)gdRej(new Error('AUTH '+((e&&e.type)||'')));}});gdTc._cid=c.cid;}
   return c;}
 function gdToken(){return new Promise((res,rej)=>{if(gdTok&&Date.now()<gdExp-60000)return res(gdTok);gdRes=res;gdRej=rej;gdTc.requestAccessToken({});});}
-async function gdPick(multi){const c=await gdReady();const tok=await gdToken();
-  return new Promise(res=>{const view=new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false).setMode(google.picker.DocsViewMode.LIST);
-    let b=new google.picker.PickerBuilder().addView(view).setOAuthToken(tok).setDeveloperKey(c.key).setAppId(c.app).setCallback(d=>{if(d.action===google.picker.Action.PICKED)res(d.docs||[]);else if(d.action===google.picker.Action.CANCEL)res([]);});
+function gdFolders(){try{return JSON.parse(localStorage.getItem('dub_gdf')||'{}');}catch(e){return {};}}
+function gdFolderInfo(){const f=gdFolders();$('gdfinfo').textContent='basque-dubbing: '+(f.base?f.base.name:'not chosen')+' | projects: '+(f.proj?f.proj.name:'not chosen');}
+async function gdPick(multi,kind){const c=await gdReady();const tok=await gdToken();
+  return new Promise(res=>{const L=google.picker.DocsViewMode.LIST,mk=()=>new google.picker.DocsView().setMode(L);let views=[];
+    if(kind==='folder'){views=[mk().setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')];}
+    else{const f=gdFolders();
+      if(f.base)views.push(mk().setParent(f.base.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('basque-dubbing'));
+      if(f.proj)views.push(mk().setParent(f.proj.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('projects'));
+      if(!views.length)views.push(mk().setIncludeFolders(true).setSelectFolderEnabled(false));}
+    let b=new google.picker.PickerBuilder();views.forEach(v=>{b=b.addView(v);});
+    b=b.setOAuthToken(tok).setDeveloperKey(c.key).setAppId(c.app).setCallback(d=>{if(d.action===google.picker.Action.PICKED)res(d.docs||[]);else if(d.action===google.picker.Action.CANCEL)res([]);});
     if(multi)b=b.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);b.build().setVisible(true);});}
+async function gdChoose(which){try{const docs=await gdPick(false,'folder');if(!docs.length){say('Drive: no folder chosen.');return;}
+  const f=gdFolders();f[which]={id:docs[0].id,name:docs[0].name};
+  try{localStorage.setItem('dub_gdf',JSON.stringify(f));}catch(e){say('This browser would not keep the folder choice.');}
+  gdFolderInfo();say('Drive: '+(which==='base'?'basque-dubbing':'projects')+' folder set to "'+docs[0].name+'".');}catch(e){gdErr(e);}}
+$('gdfb').onclick=()=>gdChoose('base');$('gdfp').onclick=()=>gdChoose('proj');gdFolderInfo();
 async function gdGet(id){const tok=await gdToken();const r=await fetch(GD+'files/'+id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+tok}});
   if(!r.ok)throw new Error('Drive '+r.status+' '+(await r.text()).slice(0,120));return r.blob();}
 function gdFeed(inp,file){const dt=new DataTransfer();dt.items.add(file);inp.files=dt.files;inp.dispatchEvent(new Event('change'));}
@@ -618,12 +631,13 @@ $('gdsave').onclick=async()=>{if(!lines.length){say('no lines to save');return;}
       say('Drive: backup copy made: '+bk);
       const r2=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{...H,'Content-Type':'application/json'},body:text});
       if(!r2.ok)throw new Error('saving failed (Drive '+r2.status+')');
-    }else{const b='dub'+Date.now();
-      const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:fnameP(),mimeType:'application/json'})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+b+'--';
+    }else{const b='dub'+Date.now(),pf=gdFolders().proj;
+      const meta={name:fnameP(),mimeType:'application/json'};if(pf)meta.parents=[pf.id];
+      const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+b+'--';
       const r=await fetch(GU+'files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'multipart/related; boundary='+b},body});
-      if(!r.ok)throw new Error('saving failed (Drive '+r.status+')');
+      if(!r.ok)throw new Error('saving failed (Drive '+r.status+')'+(pf?': the page may not have access to the projects folder, choose it again in Drive settings':''));
       id=(await r.json()).id;gdProj={id:id,name:fnameP()};
-      say('Drive: created '+fnameP()+' at the top level of your My Drive (move it to output/ yourself).');}
+      say(pf?'Drive: created '+fnameP()+' in the folder "'+pf.name+'".':'Drive: created '+fnameP()+' at the top level of your My Drive. Choose the projects folder in Drive settings so new projects go there.');}
     const back=await (await gdGet(id)).text();
     say('Drive: saved '+lines.length+' lines. Read back equals what was sent: '+(back===text));
     if(back===text){dirty=false;stat();}
