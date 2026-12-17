@@ -568,7 +568,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 16-Dec drive 19');
+say('page version: 16-Dec drive 20');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -587,7 +587,7 @@ async function gdReady(){const c=gdCfgGet();if(!c.cid||!c.key||!c.app)throw new 
   return c;}
 function gdToken(){return new Promise((res,rej)=>{if(gdTok&&Date.now()<gdExp-60000)return res(gdTok);gdRes=res;gdRej=rej;gdTc.requestAccessToken({});});}
 async function gdPick(multi){const c=await gdReady();const tok=await gdToken();
-  return new Promise(res=>{const view=new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false);
+  return new Promise(res=>{const view=new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false).setMode(google.picker.DocsViewMode.LIST);
     let b=new google.picker.PickerBuilder().addView(view).setOAuthToken(tok).setDeveloperKey(c.key).setAppId(c.app).setCallback(d=>{if(d.action===google.picker.Action.PICKED)res(d.docs||[]);else if(d.action===google.picker.Action.CANCEL)res([]);});
     if(multi)b=b.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);b.build().setVisible(true);});}
 async function gdGet(id){const tok=await gdToken();const r=await fetch(GD+'files/'+id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+tok}});
