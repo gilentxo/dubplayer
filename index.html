@@ -16,7 +16,7 @@ label.btn,button{background:var(--ac);color:#fff;border:0;border-radius:6px;padd
 button.alt{background:var(--card);color:var(--fg);border:1px solid var(--bd)}
 button.danger{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
 input[type=file]{display:none}
-label.btn:has(#fm),label.btn:has(#fc),label.btn:has(#fp),label.btn:has(#fq),label.btn:has(#fb),label.btn:has(#fbm),#savem,#cusave,#lipsave,#qsave,#trsave,#trsavem,#trcols{display:none!important}
+label.btn:has(#fm),label.btn:has(#fc),label.btn:has(#fp),label.btn:has(#fq),label.btn:has(#fbm),#savem,#cusave,#lipsave,#qsave,#trsave,#trsavem{display:none!important}
 #top #tabs{flex-wrap:nowrap;gap:4px;overflow-x:auto}#top #tabs button{padding:8px 7px;font-size:13px;white-space:nowrap}
 #lineTb{flex-wrap:nowrap;gap:4px;overflow-x:auto}#lineTb label.btn,#lineTb button{padding:8px 8px;font-size:13px;white-space:nowrap}
 #top .row{flex-wrap:nowrap;gap:4px;overflow-x:auto}#top .row button{padding:8px 7px;font-size:13px;white-space:nowrap}#top #time{font-size:13px;white-space:nowrap}#top #cardmode{font-size:13px!important}
@@ -59,6 +59,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 
 <button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button>
 </div>
+<div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div></details></div>
 <div id="top">
 <video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
 <input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
@@ -72,7 +73,8 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 <div class="row" data-tab="marks"><label class="btn">Pick marks (.csv)<input id="fm" type="file" accept=".csv,.txt"></label><button id="savem">Marks CSV</button><label><input type="checkbox" id="tkM" checked> Show on cards</label></div>
 <div class="row" data-tab="cu"><label class="btn">Pick close-ups (.csv)<input id="fc" type="file" accept=".csv,.txt"></label><button id="cusave">Close-ups CSV</button><label><input type="checkbox" id="tkC" checked> Show on cards</label></div>
 <div class="row" data-tab="lip" id="lipTb"><label class="btn">Pick lip sounds (.csv)<input id="fp" type="file" accept=".csv,.txt"></label><button id="lipsave">Word sounds CSV</button><label class="btn">Pick line sounds (.csv)<input id="fq" type="file" accept=".csv,.txt"></label><button id="qsave">Line sounds CSV</button></div>
-<div class="row" data-tab="tr"><label class="btn">Pick Basque (.csv)<input id="fb" type="file" accept=".csv,.txt"></label><button id="trsave">Basque CSV</button><label class="btn">Pick Basque marks (.csv)<input id="fbm" type="file" accept=".csv,.txt"></label><button id="trsavem">Basque marks CSV</button><label><input type="checkbox" id="euA"> open sound: also the letter a</label><span id="trcols" hidden style="font-size:14px;color:var(--mut)">Text column <select id="trcT"></select> Line column <select id="trcL"></select></span></div>
+<div class="row" data-tab="tr"><label class="btn">Load translation (.csv or .srt)<input id="fb" type="file" accept=".csv,.srt,.txt"></label><select id="trmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="empty">loading: fill empty lines only</option><option value="all">loading: replace all lines</option></select><button class="alt" id="gdtr">Translation from Drive</button><button id="trsave">Basque CSV</button><label class="btn">Pick Basque marks (.csv)<input id="fbm" type="file" accept=".csv,.txt"></label><button id="trsavem">Basque marks CSV</button><label><input type="checkbox" id="euA"> open sound: also the letter a</label><span id="trcols" hidden style="font-size:14px;color:var(--mut)">Text column <select id="trcT"></select> Line column <select id="trcL"></select></span></div>
+<div class="row" data-tab="tr" id="mtrow"><input id="gkey" type="password" placeholder="Gemini key (kept in this browser)" style="font-size:14px;padding:8px;width:190px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gsave">Save key</button><button class="alt" id="gforget">Forget key</button><button id="mtgo">Machine translation: empty lines</button></div>
 <div id="lipEd" data-tab="lip" style="margin:8px 0"><b>Lip sounds</b> <span style="font-size:13px;color:var(--mut)">tap a word to add or remove the chosen sound.</span><div class="row"><select id="lipside"><option value="en">words: English</option><option value="eu">words: Basque</option></select><select id="lipscope"><option value="line">applies to: this line only</option><option value="all">applies to: this word in every line</option></select><select id="lipset"><option value="L">sound: lips closing (L)</option><option value="T">sound: teeth on lip (T)</option><option value="O">sound: open O (O)</option></select></div><div id="lipw" style="display:flex;flex-wrap:wrap"></div></div>
 <div class="row one" id="nav"><button class="alt prevb">‹ Prev</button><select id="lsel" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select><button class="alt nextb">Next ›</button></div>
 <div data-tab="rec" id="recp" style="margin:8px 0"><b>Record</b> <span style="font-size:13px;color:var(--mut)">The video plays muted while you record. Takes stay stored in this browser until you record them again.</span><div class="row one"><select id="rtake" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select></div><div class="row one"><select id="rvoice" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select></div><div id="rinfo" style="font-size:14px;margin:4px 0"></div><div class="row one"><button id="rrec">Record take</button><button class="alt" id="rline">Record line</button><button class="alt" id="rstop">Stop</button><button class="alt" id="rpause">Pause</button></div><div class="row one"><button class="alt" id="rplay">Play take</button><button class="alt" id="rplayl">Play line</button><button class="alt" id="rplayf">Play from card</button><button class="alt" id="rplaya">Play all</button></div><div class="row one"><label class="btn">Pick background<input id="rbgf" type="file" accept="audio/*"></label><button class="alt" id="rbg">Background: off</button></div><div class="row one"><button class="alt" id="rdl">Download take</button><button class="alt" id="rdlall">Download all</button></div><div class="row one"><label class="btn">Pick audio file<input id="rfile" type="file" accept="audio/*"></label><label><input type="checkbox" id="cdon" checked> Countdown</label><select id="cdlead" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="3">3 s</option><option value="5">5 s</option><option value="2">2 s</option></select></div></div><div id="status" style="font-size:14px;color:var(--mut)">No lines loaded.</div>
@@ -93,6 +95,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 <div data-tab="tr" style="margin:8px 0"><b>Translation</b> <span style="font-size:13px;color:var(--mut)">English on top, your Basque in the box, sounds below. Marks in the Basque come later.</span>
 <div style="font-size:12px;color:var(--mut);margin-top:6px">English</div><div id="trsrc" style="font-size:16px;line-height:1.7;margin:2px 0"></div>
 <div style="font-size:12px;color:var(--mut);margin-top:6px">Basque (type here)</div><textarea id="trtx"></textarea>
+<div id="drbox" style="margin:6px 0"><div style="font-size:12px;color:var(--mut)">Machine draft (not yours: it is used only when you press a button)</div><div id="trdraft" style="font-size:16px;min-height:22px;margin:2px 0"></div><div class="row one"><button class="alt" id="druse">Use draft here</button><button class="alt" id="druseall">Use drafts: empty lines</button><button class="danger" id="drdel">Clear drafts</button></div></div>
 <div style="font-size:12px;color:var(--mut);margin-top:6px">Basque with sounds</div><div style="font-size:12px;color:var(--mut);margin-top:6px">Marks to place: tap one (the video jumps to its time), then tap the Basque word it goes before</div><div id="trpend" style="display:flex;flex-wrap:wrap;align-items:center;min-height:30px"></div><div id="trout" style="display:flex;flex-wrap:wrap;align-items:center;margin:2px 0"></div><div class="row" id="trBtns"><button class="alt" id="trsug">Suggest: line</button><button class="alt" id="trsugall">Suggest: all</button><button class="danger" id="trdel">Remove picked</button></div>
 <div style="font-size:13px;margin:4px 0"><span style="background:#90caf9;color:#000;padding:1px 5px;border-radius:3px">lips closing</span> <span style="background:#ce93d8;color:#000;padding:1px 5px;border-radius:3px">teeth on lip</span> <span style="background:#80deea;color:#000;padding:1px 5px;border-radius:3px">open</span> (coloured bold letters, read from the letters; hints only)</div></div>
 <div class="row one" data-tab="lines"><button class="alt" id="merge">Merge next</button><button class="alt" id="split">Split</button><button class="danger" id="del">Delete</button></div>
@@ -176,7 +179,7 @@ $('snow').onclick=()=>{const t=v.currentTime;commit(o=>o.start=t);};
 $('enow').onclick=()=>{const t=v.currentTime;commit(o=>o.end=t);};
 $('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is no next line to merge with.';return;}
   snap();const a=lines[sel],b=lines[sel+1];a.start=Math.min(a.start,b.start);a.end=Math.max(a.end,b.end);const na=a.text.trim().split(/\s+/).filter(Boolean).length;a.marks=(a.marks||[]).concat((b.marks||[]).map(x=>({...x,pos:x.pos+na})));const bl=b.lipx||{};a.lipx=a.lipx||{};Object.keys(bl).forEach(p=>{a.lipx[+p+na]=bl[p];});a.text=(a.text.trim()+' '+b.text.trim()).trim();
-  if(!a.who)a.who=b.who;if(!a.cu)a.cu=b.cu;const nE=euWords(a.eu).length;const bx=b.euLipx||{};a.euLipx=a.euLipx||{};Object.keys(bx).forEach(p=>{a.euLipx[+p+nE]=bx[p];});a.eumarks=(a.eumarks||[]).concat((b.eumarks||[]).map(x=>({...x,pos:(x.pos===null||x.pos===undefined)?null:x.pos+nE})));a.eu=((a.eu||'').trim()+' '+(b.eu||'').trim()).trim();lines.splice(sel+1,1);persist();build();select(sel);say('merged lines '+(sel+1)+' and '+(sel+2));};
+  if(!a.who)a.who=b.who;if(!a.cu)a.cu=b.cu;const nE=euWords(a.eu).length;const bx=b.euLipx||{};a.euLipx=a.euLipx||{};Object.keys(bx).forEach(p=>{a.euLipx[+p+nE]=bx[p];});a.eumarks=(a.eumarks||[]).concat((b.eumarks||[]).map(x=>({...x,pos:(x.pos===null||x.pos===undefined)?null:x.pos+nE})));a.eu=((a.eu||'').trim()+' '+(b.eu||'').trim()).trim();a.eudraft=((a.eudraft||'').trim()+' '+(b.eudraft||'').trim()).trim();lines.splice(sel+1,1);persist();build();select(sel);say('merged lines '+(sel+1)+' and '+(sel+2));};
 $('split').onclick=()=>{if(sel<0)return;const a=lines[sel],ta=$('tx'),k=ta.selectionStart,txt=ta.value;
   if(!(k>0&&k<txt.trim().length)){$('warn').textContent='Tap inside the text where the line should be cut, then press Split.';return;}
   snap();let t=v.currentTime;if(!(t>a.start+0.05&&t<a.end-0.05))t=(a.start+a.end)/2;
@@ -343,6 +346,7 @@ function euTag(w){const s=w.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 function euBg(t){if(!t||!$('lipcb').checked)return '';return {L:'#90caf9',T:'#ce93d8',O:'#80deea',X:'#f48fb1'}[t.length>1?'X':t];}
 function renderTr(force){const l=lines[sel];if(!l)return;
   $('trsrc').innerHTML=mtxt(l)||'<i>(no text)</i>';
+  $('trdraft').innerHTML=l.eudraft?esc(l.eudraft):'<i style="color:var(--mut)">(no draft)</i>';
   const ta=$('trtx');if(force){ta.value=l.eu||'';trSel=-1;}
   const fresh=!l.eucarried&&(l.marks||[]).length>0;if(fresh){l.eucarried=true;trSuggest(l);}const ch=trAuto(l,euWords(ta.value).length);if(fresh||ch)persist();trDraw(l,ta.value);}
 function trFlush(){const l=lines[sel];if(l&&$('trtx').value!==(l.eu||''))l.eu=$('trtx').value;}
@@ -393,21 +397,49 @@ $('trsavem').onclick=()=>{trFlush();persist();const rows=[];let un=0;
 $('trtx').addEventListener('input',()=>renderTr(false));
 $('trtx').addEventListener('change',()=>{if(sel<0)return;commit(o=>o.eu=$('trtx').value);});
 $('euA').addEventListener('change',()=>renderTr(false));
-function trApply(){if(!trRaw||!lines.length)return;
+let trLast=new Map();
+function trSet(L,text){const mine=trLast.get(L);
+  if(!text)return 0;
+  if(L.eu&&L.eu.trim()&&$('trmode').value==='empty'&&L.eu!==mine)return -1;
+  L.eu=text;trLast.set(L,text);return 1;}
+function trApply(again){if(!trRaw||!lines.length)return;
   const h=trRaw.h,rows=trRaw.rows,ti=+$('trcT').value,li=$('trcL').value==='-'?-1:+$('trcL').value;
-  snap();let ok=0,skip=[];lines.forEach(l=>{l.eu='';});
+  snap();let ok=0,kept=[],skip=[];
+  if(again===true){lines.forEach(l=>{if(trLast.has(l)&&l.eu===trLast.get(l))l.eu='';});}
+  trLast=new Map();
   rows.forEach((r,k)=>{const n=li>=0?parseInt(r[li],10):k+1,L=lines[n-1];
     if(!(n>=1)||!L){skip.push(li>=0?r[li]:k+1);return;}
-    L.eu=r[ti]||'';ok++;});
+    const x=trSet(L,r[ti]||'');if(x===1)ok++;else if(x===-1)kept.push(n);});
   const miss=lines.map((l,i)=>l.eu?0:i+1).filter(Boolean);
-  say('Basque loaded: '+ok+' rows into '+lines.length+' lines | header row read as: '+h.join(' | ')+' | text column "'+h[ti]+'" | line column '+(li>=0?'"'+h[li]+'"':'row order (first row under the header = line 1)'));
-  say('first Basque line: '+(lines[0].eu||'(empty)').slice(0,60));
+  say('Basque loaded: '+ok+' lines filled of '+rows.length+' rows | header row read as: '+h.join(' | ')+' | text column "'+h[ti]+'" | line column '+(li>=0?'"'+h[li]+'"':'row order (first row under the header = line 1)'));
+  if(kept.length)say('kept your own Basque on lines: '+kept.join(' ')+' (set "replace all lines" to overwrite)');
   if(li<0&&rows.length!==lines.length)say('WARNING: '+rows.length+' Basque rows against '+lines.length+' lines: the order may not match.');
   if(skip.length)say('no such line: '+skip.join(', '));
   say('lines without Basque: '+(miss.join(' ')||'none'));
   persist();build();select(sel>=0?sel:0);}
-$('fb').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
-  if(!lines.length){say('Load the lines first, then the Basque.');return;}
+function trApplySrt(t,name){
+  const cues=parseLines(name,t).map(c=>({start:c.start,end:c.end,text:String(c.text||'').replace(/<[^>]*>|\{[^}]*\}/g,'').replace(/\s+/g,' ').trim()})).filter(c=>c.text);
+  if(!cues.length){say('ERROR: no subtitles found in '+name);return;}
+  snap();trLast=new Map();
+  const per=lines.map(()=>[]),lost=[];let span=0;
+  cues.forEach(c=>{let best=-1,bo=0,second=0;
+    lines.forEach((l,i)=>{const o=Math.min(c.end,l.end)-Math.max(c.start,l.start);if(o>bo){second=bo;bo=o;best=i;}else if(o>second)second=o;});
+    if(best<0){const m=(c.start+c.end)/2;best=lines.findIndex(l=>m>=l.start-0.3&&m<=l.end+0.3);}
+    if(best<0){lost.push(c.start.toFixed(1));return;}
+    if(second>0.3*(c.end-c.start))span++;
+    per[best].push(c);});
+  let ok=0,kept=[];
+  per.forEach((cs,i)=>{if(!cs.length)return;cs.sort((a,b)=>a.start-b.start);const x=trSet(lines[i],cs.map(c=>c.text).join(' '));if(x===1)ok++;else if(x===-1)kept.push(i+1);});
+  const none=lines.map((l,i)=>(l.eu&&l.eu.trim())?0:i+1).filter(Boolean);
+  say('translation .srt: '+cues.length+' subtitles put on '+ok+' lines of '+lines.length+' (by time overlap)');
+  if(span)say('subtitles that span two lines: '+span+' (each put on the line with the larger overlap: check them)');
+  if(lost.length)say('subtitles with no line at their time: '+lost.slice(0,15).join(' ')+(lost.length>15?' ...':'')+' s');
+  if(kept.length)say('kept your own Basque on lines: '+kept.join(' ')+' (set "replace all lines" to overwrite)');
+  say('lines without Basque: '+(none.join(' ')||'none'));
+  persist();build();select(sel>=0?sel:0);}
+$('fb').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!lines.length){say('Load the lines first (button 2, the project), then the translation.');return;}
+  if(/\.srt$/i.test(f.name)){f.text().then(t=>trApplySrt(t,f.name));return;}
   f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,''));
     while(rows.length&&rows[rows.length-1].every(x=>!x.trim()))rows.pop();
     if(rows.length<2){say('ERROR: the Basque file has no rows under the header.');return;}
@@ -418,7 +450,7 @@ $('fb').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     $('trcT').innerHTML=opt;$('trcT').value=ti;
     $('trcL').innerHTML='<option value="-">row order</option>'+opt;$('trcL').value=li0>=0?li0:'-';
     $('trcols').hidden=false;trRaw={h:h,rows:rows.slice(1)};trApply();});});
-$('trcT').addEventListener('change',trApply);$('trcL').addEventListener('change',trApply);
+$('trcT').addEventListener('change',()=>trApply(true));$('trcL').addEventListener('change',()=>trApply(true));
 function fnameB(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'basque.csv';}
 $('trsave').onclick=()=>{trFlush();persist();const n=lines.filter(l=>l.eu&&l.eu.trim()).length;if(!n){say('no Basque to save');return;}
   const c='line,start,end,speaker,english,basque\n'+lines.map((l,i)=>[i+1,l.start.toFixed(3),l.end.toFixed(3),q(l.who||''),q(l.text.replace(/\s+/g,' ').trim()),q(l.eu||'')].join(',')).join('\n')+'\n';
@@ -435,8 +467,9 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     build();select(0);
     say('project loaded: '+lines.length+' lines | marks on '+lines.filter(l=>l.marks.length).length+' | close-ups '+lines.filter(l=>l.cu).length+' | Basque on '+lines.filter(l=>l.eu.trim()).length+' | Basque marks on '+lines.filter(l=>l.eumarks.length).length+' | lip-sound words '+Object.keys(lip).length);});});
 function fnameP(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
+function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra});}
 $('saveprj').onclick=()=>{if(!lines.length){say('no lines to save');return;}trFlush();persist();
-  const c=JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra});
+  const c=projectJson();
   const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('project text shown below: copy all of it and save it as '+fnameP());};
   if(!downloads){fb();return;}
   downloads.save({filename:fnameP(),data:c}).then(r=>{dirty=false;stat();say('download '+r.status+': '+fnameP()+' | '+lines.length+' lines. Put it in Drive output/.');}).catch(e=>{say('download not done: '+(e&&e.code?e.code:e));fb();});};
@@ -535,7 +568,127 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 10-Dec voices 17');
+say('page version: 16-Dec drive 19');
+/* ===== Google Drive (permission drive.file + Picker) ===== */
+const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
+let gdTok='',gdExp=0,gdProj=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
+function gdCfgGet(){if(window._gd)return window._gd;try{return JSON.parse(localStorage.getItem('dub_gd')||'{}');}catch(e){return {};}}
+$('gdsaveset').onclick=()=>{const c={cid:$('gdcid').value.trim(),key:$('gdkey').value.trim(),app:$('gdapp').value.trim()};
+  if(!c.cid||!c.key||!c.app){say('Fill the three boxes: client ID, API key and project number.');return;}
+  try{localStorage.setItem('dub_gd',JSON.stringify(c));window._gd=null;say('Drive settings kept in this browser.');}catch(e){window._gd=c;say('This browser would not keep the settings: used until the page closes.');}
+  $('gdcid').value=$('gdkey').value=$('gdapp').value='';$('gdset').open=false;};
+function gdScript(src){return gdP[src]||(gdP[src]=new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.async=true;t.onload=res;t.onerror=()=>rej(new Error('SCRIPT'));document.head.appendChild(t);}));}
+async function gdReady(){const c=gdCfgGet();if(!c.cid||!c.key||!c.app)throw new Error('SETTINGS');
+  await gdScript('https://accounts.google.com/gsi/client');await gdScript('https://apis.google.com/js/api.js');
+  if(!(window.google&&google.picker))await new Promise(r=>gapi.load('picker',{callback:r}));
+  if(!gdTc||gdTc._cid!==c.cid){gdTc=google.accounts.oauth2.initTokenClient({client_id:c.cid,scope:'https://www.googleapis.com/auth/drive.file',
+    callback:r=>{if(r&&r.access_token){gdTok=r.access_token;gdExp=Date.now()+(+r.expires_in||3600)*1000;if(gdRes)gdRes(gdTok);}else if(gdRej)gdRej(new Error('AUTH '+((r&&r.error)||'')));},
+    error_callback:e=>{if(gdRej)gdRej(new Error('AUTH '+((e&&e.type)||'')));}});gdTc._cid=c.cid;}
+  return c;}
+function gdToken(){return new Promise((res,rej)=>{if(gdTok&&Date.now()<gdExp-60000)return res(gdTok);gdRes=res;gdRej=rej;gdTc.requestAccessToken({});});}
+async function gdPick(multi){const c=await gdReady();const tok=await gdToken();
+  return new Promise(res=>{const view=new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false);
+    let b=new google.picker.PickerBuilder().addView(view).setOAuthToken(tok).setDeveloperKey(c.key).setAppId(c.app).setCallback(d=>{if(d.action===google.picker.Action.PICKED)res(d.docs||[]);else if(d.action===google.picker.Action.CANCEL)res([]);});
+    if(multi)b=b.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);b.build().setVisible(true);});}
+async function gdGet(id){const tok=await gdToken();const r=await fetch(GD+'files/'+id+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+tok}});
+  if(!r.ok)throw new Error('Drive '+r.status+' '+(await r.text()).slice(0,120));return r.blob();}
+function gdFeed(inp,file){const dt=new DataTransfer();dt.items.add(file);inp.files=dt.files;inp.dispatchEvent(new Event('change'));}
+function gdErr(e){const m=e&&e.message?e.message:String(e);
+  if(m==='SETTINGS')say('Open "Drive settings" and fill the client ID, API key and project number first.');
+  else if(m==='SCRIPT')say('Could not load Google\u2019s scripts. Drive works only on your own GitHub copy, with a connection (not in the claude.ai preview).');
+  else if(m.indexOf('AUTH')===0)say('Google sign-in was not completed ('+m+'). Check the client ID and that this page address is allowed for it.');
+  else say('Drive: '+m);}
+async function gdFetchDoc(d){const n=d.name||'file';say('Drive: downloading '+n+(d.sizeBytes?' ('+(d.sizeBytes/1e6).toFixed(1)+' MB)':'')+' ...');const blob=await gdGet(d.id);return new File([blob],n,{type:blob.type});}
+$('gdopen').onclick=async()=>{try{const docs=await gdPick(true);if(!docs.length){say('Drive: nothing chosen.');return;}
+  for(const d of docs){const n=d.name||'';
+    if(/\.(mp4|m4v|mov|webm|mkv)$/i.test(n)||/^video\//.test(d.mimeType||'')){gdFeed($('fv'),await gdFetchDoc(d));}
+    else if(/\.json$/i.test(n)){gdProj={id:d.id,name:n};gdFeed($('fprj'),await gdFetchDoc(d));}
+    else say('Drive: '+n+' is not a video or a project file. For a translation use "Translation from Drive" in the Translation tab.');}
+  }catch(e){gdErr(e);}};
+$('gdtr').onclick=async()=>{try{if(!lines.length){say('Load the project first.');return;}
+  const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
+  gdFeed($('fb'),await gdFetchDoc(docs[0]));}catch(e){gdErr(e);}};
+$('gdsave').onclick=async()=>{if(!lines.length){say('no lines to save');return;}
+  try{await gdReady();await gdToken();trFlush();persist();const text=projectJson();const tok=await gdToken(),H={Authorization:'Bearer '+tok};
+    const p2=n=>String(n).padStart(2,'0'),d=new Date(),st=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds());
+    let id=gdProj&&gdProj.id;
+    if(id){const bk=fnameP().replace(/\.json$/,'')+'_'+st+'.json';
+      const r1=await fetch(GD+'files/'+id+'/copy?supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({name:bk})});
+      if(!r1.ok)throw new Error('the backup copy failed (Drive '+r1.status+'): nothing was changed');
+      say('Drive: backup copy made: '+bk);
+      const r2=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{...H,'Content-Type':'application/json'},body:text});
+      if(!r2.ok)throw new Error('saving failed (Drive '+r2.status+')');
+    }else{const b='dub'+Date.now();
+      const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:fnameP(),mimeType:'application/json'})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+b+'--';
+      const r=await fetch(GU+'files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'multipart/related; boundary='+b},body});
+      if(!r.ok)throw new Error('saving failed (Drive '+r.status+')');
+      id=(await r.json()).id;gdProj={id:id,name:fnameP()};
+      say('Drive: created '+fnameP()+' at the top level of your My Drive (move it to output/ yourself).');}
+    const back=await (await gdGet(id)).text();
+    say('Drive: saved '+lines.length+' lines. Read back equals what was sent: '+(back===text));
+    if(back===text){dirty=false;stat();}
+  }catch(e){gdErr(e);}};
+
+/* ===== Machine translation (draft only) and drafts ===== */
+const GM='https://generativelanguage.googleapis.com/v1beta/models/',MTM=['gemini-3.8-flash','gemini-3.5-flash-lite'],CPS=14.3;
+let sessKey='',mtArmed=0,drArmed=0,drallArmed=0,mtBusy=false;
+function getKey(){if(sessKey)return sessKey;try{return localStorage.getItem('dub_gkey')||'';}catch(e){return '';}}
+$('gsave').onclick=()=>{const k=$('gkey').value.trim();if(!k){say('Type your Gemini key in the box first.');return;}
+  $('gkey').value='';try{localStorage.setItem('dub_gkey',k);sessKey='';say('Gemini key kept in this browser (never in the project file).');}catch(e){sessKey=k;say('This browser would not keep the key: it is used until the page closes.');}};
+$('gforget').onclick=()=>{sessKey='';try{localStorage.removeItem('dub_gkey');}catch(e){}say('Gemini key forgotten.');};
+function mtReset(){mtArmed=0;$('mtgo').textContent='Machine translation: empty lines';}
+async function mtCall(prompt,key){
+  const body={contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:'application/json'}};
+  let last='';
+  for(const m of MTM){
+    for(let k=0;k<2;k++){
+      let r;try{r=await fetch(GM+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});}
+      catch(e){throw new Error('NETWORK');}
+      say('Gemini '+m+' status '+r.status);
+      if(r.status===503){await new Promise(z=>setTimeout(z,8000));continue;}
+      if(r.status!==200){last=(await r.text()).slice(0,200);break;}
+      try{const j=await r.json();const t=j.candidates[0].content.parts.map(p=>p.text||'').join('');return JSON.parse(t);}catch(e){last='answer not readable';break;}
+    }
+  }
+  throw new Error(last||'no answer');}
+$('mtgo').onclick=async()=>{
+  if(mtBusy)return;
+  if(!lines.length){say('Load the project first.');return;}
+  const idx=lines.map((l,i)=>(l.text||'').trim()&&!(l.eu||'').trim()?i:-1).filter(i=>i>=0);
+  if(!idx.length){say('Every line already has Basque.');return;}
+  const key=getKey();if(!key){say('Type your Gemini key, press Save key, then try again.');return;}
+  if(Date.now()-mtArmed>7000){mtArmed=Date.now();$('mtgo').textContent='Send '+idx.length+' English lines to Google? Tap again';
+    say('This sends the English text of '+idx.length+' lines to Google (free tier: Google may use it and people may read it). Tap the button again within 7 s to send.');setTimeout(()=>{if(Date.now()-mtArmed>6900)mtReset();},7200);return;}
+  mtReset();mtBusy=true;$('mtgo').disabled=true;
+  try{
+    snap();let got=0;
+    for(let a=0;a<idx.length;a+=40){
+      const chunk=idx.slice(a,a+40);
+      const rows=chunk.map(i=>{const l=lines[i];return (i+1)+' | '+(l.who||'')+' | '+Math.max(5,Math.round(CPS*(l.end-l.start)))+' | '+l.text.replace(/\s+/g,' ').trim();}).join('\n');
+      const pr='Translate these English film dialogue sentences into natural spoken Basque for dubbing. Columns: n | speaker | maximum characters | English. Keep tone and meaning, stay near the maximum, plain text with punctuation. Answer ONLY with a JSON list of objects with the keys n and basque.\n'+rows;
+      say('asking Gemini for lines '+(chunk[0]+1)+' to '+(chunk[chunk.length-1]+1)+' ...');
+      const ans=await mtCall(pr,key);
+      (ans||[]).forEach(o=>{const L=lines[parseInt(o.n,10)-1];if(L&&o.basque){L.eudraft=String(o.basque).replace(/\s+/g,' ').trim();got++;}});
+    }
+    persist();renderTr(false);say('machine drafts: '+got+' of '+idx.length+' lines. They are in the draft box, not in your Basque.');
+  }catch(e){
+    if(e.message==='NETWORK')say('Could not reach Google from this page. This works only on your own GitHub copy (not the claude.ai preview), with a working connection.');
+    else say('Machine translation failed: '+e.message);
+  }
+  mtBusy=false;$('mtgo').disabled=false;};
+$('druse').onclick=()=>{const l=lines[sel];if(!l)return;
+  if(!l.eudraft){say('This line has no draft.');return;}
+  if((l.eu||'').trim()&&Date.now()-drArmed>5000){drArmed=Date.now();say('This line already has your Basque. Tap "Use draft here" again within 5 s to replace it.');return;}
+  snap();l.eu=l.eudraft;persist();build();select(sel);};
+$('druseall').onclick=()=>{const idx=lines.map((l,i)=>l.eudraft&&!(l.eu||'').trim()?i:-1).filter(i=>i>=0);
+  if(!idx.length){say('No empty line has a draft.');return;}
+  if(Date.now()-drallArmed>5000){drallArmed=Date.now();say('This puts the machine draft into '+idx.length+' empty lines (lines with your Basque stay). Tap again within 5 s.');return;}
+  drallArmed=0;snap();idx.forEach(i=>{lines[i].eu=lines[i].eudraft;});persist();build();select(sel>=0?sel:0);say('drafts used on '+idx.length+' empty lines.');};
+let drdelArmed=0;
+$('drdel').onclick=()=>{const n=lines.filter(l=>l.eudraft).length;if(!n){say('No drafts to clear.');return;}
+  if(Date.now()-drdelArmed>5000){drdelArmed=Date.now();say('This clears '+n+' machine drafts (not your Basque). Tap again within 5 s.');return;}
+  drdelArmed=0;snap();lines.forEach(l=>{l.eudraft='';});persist();renderTr(false);say('drafts cleared.');};
+
 if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
