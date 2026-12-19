@@ -462,12 +462,12 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     if(!d||!Array.isArray(d.lines)){say('ERROR: this is not a project file (it has no lines).');return;}
     lname=f.name;
     lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
-    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];hist=[];sel=-1;dirty=false;trRaw=null;
+    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];if(d.video&&d.video.id)gdVideo={id:String(d.video.id),name:String(d.video.name||'')};hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
     build();select(0);
     say('project loaded: '+lines.length+' lines | marks on '+lines.filter(l=>l.marks.length).length+' | close-ups '+lines.filter(l=>l.cu).length+' | Basque on '+lines.filter(l=>l.eu.trim()).length+' | Basque marks on '+lines.filter(l=>l.eumarks.length).length+' | lip-sound words '+Object.keys(lip).length);});});
 function fnameP(){const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
-function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra});}
+function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra,video:(gdVideo&&gdVideo.id)?gdVideo:undefined});}
 $('saveprj').onclick=()=>{if(!lines.length){say('no lines to save');return;}trFlush();persist();
   const c=projectJson();
   const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('project text shown below: copy all of it and save it as '+fnameP());};
@@ -568,10 +568,10 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 16-Dec drive 22');
+say('page version: 19-Dec drive 23');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
-let gdTok='',gdExp=0,gdProj=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
+let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
 function gdCfgGet(){if(window._gd)return window._gd;try{return JSON.parse(localStorage.getItem('dub_gd')||'{}');}catch(e){return {};}}
 $('gdsaveset').onclick=()=>{const c={cid:$('gdcid').value.trim(),key:$('gdkey').value.trim(),app:$('gdapp').value.trim()};
   if(!c.cid||!c.key||!c.app){say('Fill the three boxes: client ID, API key and project number.');return;}
@@ -588,8 +588,8 @@ async function gdReady(){const c=gdCfgGet();if(!c.cid||!c.key||!c.app)throw new 
 function gdToken(){return new Promise((res,rej)=>{if(gdTok&&Date.now()<gdExp-60000)return res(gdTok);gdRes=res;gdRej=rej;gdTc.requestAccessToken({});});}
 function gdFolders(){try{return JSON.parse(localStorage.getItem('dub_gdf')||'{}');}catch(e){return {};}}
 function gdFolderInfo(){const f=gdFolders();$('gdfinfo').textContent='basque-dubbing: '+(f.base?f.base.name:'not chosen')+' | projects: '+(f.proj?f.proj.name:'not chosen');}
-async function gdPick(multi,kind){const c=await gdReady();const tok=await gdToken();
-  return new Promise(res=>{const L=google.picker.DocsViewMode.LIST,mk=()=>new google.picker.DocsView().setMode(L);let views=[];
+async function gdPick(multi,kind,query){const c=await gdReady();const tok=await gdToken();
+  return new Promise(res=>{const L=google.picker.DocsViewMode.LIST,mk=()=>{const x=new google.picker.DocsView().setMode(L);if(query)x.setQuery(query);return x;};let views=[];
     if(kind==='folder'){views=[mk().setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')];}
     else{const f=gdFolders();
       if(f.base)views.push(mk().setParent(f.base.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('basque-dubbing'));
@@ -612,11 +612,23 @@ function gdErr(e){const m=e&&e.message?e.message:String(e);
   else if(m.indexOf('AUTH')===0)say('Google sign-in was not completed ('+m+'). Check the client ID and that this page address is allowed for it.');
   else say('Drive: '+m);}
 async function gdFetchDoc(d){const n=d.name||'file';say('Drive: downloading '+n+(d.sizeBytes?' ('+(d.sizeBytes/1e6).toFixed(1)+' MB)':'')+' ...');const blob=await gdGet(d.id);return new File([blob],n,{type:blob.type});}
+$('fv').addEventListener('change',()=>{gdVideo=null;});
+async function gdAutoVideo(ref){
+  const useVideo=async(id,name)=>{const blob=await gdGet(id);gdFeed($('fv'),new File([blob],name,{type:blob.type||'video/mp4'}));gdVideo={id:id,name:name};};
+  try{say('Drive: the project names its video "'+ref.name+'". Fetching it ...');await useVideo(ref.id,ref.name);say('Drive: video added automatically: '+ref.name);}
+  catch(e){say('Drive could not give the video automatically ('+(e&&e.message?String(e.message).slice(0,90):e)+'). The chooser opens with its name searched: tap "'+ref.name+'".');
+    try{const docs=await gdPick(false,'',ref.name);const vd=docs.filter(x=>/\.(mp4|m4v|mov|webm|mkv)$/i.test(x.name||'')||/^video\//.test(x.mimeType||''))[0];
+      if(vd){await useVideo(vd.id,vd.name||ref.name);say('Drive: video added: '+(vd.name||ref.name));}else say('Drive: no video chosen.');}catch(e2){gdErr(e2);}}}
 $('gdopen').onclick=async()=>{try{const docs=await gdPick(true);if(!docs.length){say('Drive: nothing chosen.');return;}
+  let gotVideo=false,wantVideo=null;
   for(const d of docs){const n=d.name||'';
-    if(/\.(mp4|m4v|mov|webm|mkv)$/i.test(n)||/^video\//.test(d.mimeType||'')){gdFeed($('fv'),await gdFetchDoc(d));}
-    else if(/\.json$/i.test(n)){gdProj={id:d.id,name:n};gdFeed($('fprj'),await gdFetchDoc(d));}
+    if(/\.(mp4|m4v|mov|webm|mkv)$/i.test(n)||/^video\//.test(d.mimeType||'')){const vf=await gdFetchDoc(d);gdFeed($('fv'),vf);gdVideo={id:d.id,name:n};gotVideo=true;}
+    else if(/\.json$/i.test(n)){gdProj={id:d.id,name:n};
+      if(/_\d{8}_\d{6}\.json$/i.test(n))say('Careful: "'+n+'" is a dated copy. Saving will overwrite THIS file, not your main project file.');
+      const pf=await gdFetchDoc(d);gdFeed($('fprj'),pf);
+      try{const j=JSON.parse((await pf.text()).replace(/^\uFEFF/,''));if(j&&j.video&&j.video.id)wantVideo={id:String(j.video.id),name:String(j.video.name||'video')};}catch(e){}}
     else say('Drive: '+n+' is not a video or a project file. For a translation use "Translation from Drive" in the Translation tab.');}
+  if(wantVideo&&!gotVideo&&wantVideo.name!==vname)await gdAutoVideo(wantVideo);
   }catch(e){gdErr(e);}};
 $('gdtr').onclick=async()=>{try{if(!lines.length){say('Load the project first.');return;}
   const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
@@ -625,10 +637,10 @@ $('gdsave').onclick=async()=>{if(!lines.length){say('no lines to save');return;}
   try{await gdReady();await gdToken();trFlush();persist();const text=projectJson();const tok=await gdToken(),H={Authorization:'Bearer '+tok};
     const p2=n=>String(n).padStart(2,'0'),d=new Date(),st=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds());
     let id=gdProj&&gdProj.id;
-    if(id){const bk=fnameP().replace(/\.json$/,'')+'_'+st+'.json';
+    if(id){const bk=fnameP().replace(/\.json$/,'')+'_backup_'+st+'.json';
       const r1=await fetch(GD+'files/'+id+'/copy?supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({name:bk})});
       if(!r1.ok)throw new Error('the backup copy failed (Drive '+r1.status+'): nothing was changed');
-      say('Drive: backup copy made: '+bk);
+      say('Drive: backup copy of the PREVIOUS version made: '+bk);
       const r2=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{...H,'Content-Type':'application/json'},body:text});
       if(!r2.ok)throw new Error('saving failed (Drive '+r2.status+')');
     }else{const b='dub'+Date.now(),pf=gdFolders().proj;
@@ -639,7 +651,7 @@ $('gdsave').onclick=async()=>{if(!lines.length){say('no lines to save');return;}
       id=(await r.json()).id;gdProj={id:id,name:fnameP()};
       say(pf?'Drive: created '+fnameP()+' in the folder "'+pf.name+'".':'Drive: created '+fnameP()+' at the top level of your My Drive. Choose the projects folder in Drive settings so new projects go there.');}
     const back=await (await gdGet(id)).text();
-    say('Drive: saved '+lines.length+' lines. Read back equals what was sent: '+(back===text));
+    say('Drive: saved '+lines.length+' lines | Basque on '+lines.filter(l=>(l.eu||'').trim()).length+' | into the file "'+(gdProj?gdProj.name:'?')+'". Read back equals what was sent: '+(back===text));
     if(back===text){dirty=false;stat();}
   }catch(e){gdErr(e);}};
 
