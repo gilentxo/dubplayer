@@ -62,7 +62,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 
 
 
-<button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button><button id="cpopen">Create project</button><button id="fauto" style="display:none">Fully automatic</button>
+<button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button><button id="cpopen">Create project</button><button id="fauto" style="display:none">Fully automatic</button><button class="alt" id="colabbtn" style="display:none">Open Colab</button>
 </div>
 <div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div><div class="row"><button class="alt" id="gdfb">Choose basque-dubbing folder</button><button class="alt" id="gdfp">Choose projects folder</button></div><div id="gdfinfo" style="font-size:12px;color:var(--mut)"></div></details></div>
 <div id="top">
@@ -595,7 +595,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 19-Dec create 24');
+say('page version: 19-Dec job 25');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -760,7 +760,7 @@ $('cpvdr').onclick=async()=>{try{const docs=await gdPick(false);if(!docs.length)
   if(!(/\.(mp4|m4v|mov|webm|mkv)$/i.test(d.name||'')||/^video\//.test(d.mimeType||''))){say('Drive: "'+(d.name||'?')+'" is not a video.');return;}
   const f=await gdFetchDoc(d);cpSize=f.size;gdFeed($('fv'),f);gdVideo={id:d.id,name:d.name};$('cpvi').textContent=d.name+' | loading ...';}catch(e){gdErr(e);}};
 v.addEventListener('loadedmetadata',()=>{$('cpvi').textContent=vname+' | '+(cpSize/1e6).toFixed(1)+' MB | '+v.duration.toFixed(1)+' s | '+v.videoWidth+'x'+v.videoHeight+((gdVideo&&gdVideo.id)?' | from Drive':' | from this device');});
-function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none';
+function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none';$('colabbtn').style.display=meta?'':'none';
   if(meta){say('project: "'+meta.name+'" | '+(meta.mode==='auto'?'AUTOMATIC':'MANUAL')+' | '+meta.srcLang+' to '+meta.tgtLang+(meta.title?' | '+meta.title:''));
     const vn=meta.video&&meta.video.name;if(vn&&vname!==vn&&!(gdVideo&&gdVideo.id))say('This project uses the video "'+vn+'". Pick it with button 1: a page cannot reopen a file from your device by itself (a video chosen from Drive is loaded automatically).');}
   stat();}
@@ -785,8 +785,44 @@ $('cpcreate').onclick=async()=>{
   if(mode==='auto'&&!cpF.srt)say('No .srt: Fully automatic will have to make the lines from the video (needs the back end).');};
 $('cpsavedrive').onclick=()=>{if(!meta){say('Create the project first.');return;}$('gdsave').click();};
 $('cpsavedev').onclick=()=>{if(!meta){say('Create the project first.');return;}$('saveprj').click();};
-$('fauto').onclick=()=>{logEl.scrollIntoView({behavior:'smooth'});
-  say('Fully automatic for "'+(meta?meta.name:'?')+'": it will run '+CPSTEPS.map(x=>x[1].toLowerCase()).join(', ')+'. NOT RUN: the back end (the Colab notebook linked to the project) is not built yet; it is the next step. Nothing was changed.');};
+/* ===== Notebook link and job mailbox (page 25) ===== */
+async function gdMultiCreate(name,text,parent){const tok=await gdToken(),bd='dub'+Date.now(),m0={name:name,mimeType:'application/json'};if(parent)m0.parents=[parent];
+  const body='--'+bd+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(m0)+'\r\n--'+bd+'\r\nContent-Type: application/json\r\n\r\n'+text+'\r\n--'+bd+'--';
+  const r=await fetch(GU+'files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'multipart/related; boundary='+bd},body});
+  if(!r.ok)throw new Error('creating '+name+' failed (Drive '+r.status+')');return (await r.json()).id;}
+async function gdPatchText(id,text){const tok=await gdToken();const r=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:text});if(!r.ok)throw new Error('updating failed (Drive '+r.status+')');}
+$('colabbtn').onclick=async()=>{if(!meta)return;
+  if(meta.notebook&&meta.notebook.id){window.open('https://colab.research.google.com/drive/'+meta.notebook.id,'_blank');return;}
+  try{say('Choose the Colab notebook (.ipynb) in Drive: it is in the basque-dubbing folder.');const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
+    const d=docs[0];if(!/\.ipynb$/i.test(d.name||'')){say('Drive: "'+(d.name||'?')+'" is not a notebook (.ipynb).');return;}
+    meta.notebook={id:d.id,name:d.name};dirty=true;stat();say('Notebook linked: '+d.name+'. Save the project, then tap Open Colab again.');}catch(e){gdErr(e);}};
+let jobBusy=false;
+async function jobRun(){
+  if(jobBusy){say('A job is already waiting for the notebook.');return;}
+  if(!meta||meta.mode!=='auto'){say('Create an Automatic project first.');return;}
+  const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return;}
+  jobBusy=true;
+  try{await gdReady();await gdToken();
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'hello',project:meta.name,video:{name:vname},steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const J=meta.job||{};
+    const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
+    await upd('result',rt,meta.name+'_result.json');
+    await upd('job',jt,meta.name+'_job.json');
+    meta.job=J;dirty=true;stat();
+    say('Job '+jid+' written to the folder "'+pf.name+'". Waiting for the notebook ...');
+    const t0=Date.now();let lastSay=0;
+    for(;;){
+      await new Promise(z=>setTimeout(z,4000));
+      let txt;try{txt=await (await gdGet(J.result)).text();}catch(e){say('The page cannot read the result file any more ('+e.message+'). If this is a 404, the notebook replaced the file instead of updating it: tell Claude.');break;}
+      let r=null;try{r=JSON.parse(txt);}catch(e){}
+      if(r&&r.job_id===jid&&r.status!=='waiting'){say('NOTEBOOK ANSWERED: '+txt);break;}
+      const sec=Math.round((Date.now()-t0)/1000);
+      if(sec-lastSay>=30){lastSay=sec;say('still waiting ('+sec+' s). Is the notebook cell running? Tap "Open Colab" and run the listener cell.');}
+      if(sec>900){say('No answer after 15 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again.');break;}
+    }
+  }catch(e){gdErr(e);}
+  jobBusy=false;}
+$('fauto').onclick=()=>{logEl.scrollIntoView({behavior:'smooth'});jobRun();};
 if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
