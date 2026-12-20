@@ -1,7 +1,7 @@
 # listener.py (version N8): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N8 compare'
+VERSION = 'N8b compare'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -466,6 +466,7 @@ _CMU = {}
 
 def cmu():
     if not _CMU:
+        need('cmudict', 'cmudict')
         import cmudict
         _CMU['d'] = cmudict.dict()
     return _CMU['d']
