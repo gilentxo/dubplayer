@@ -54,8 +54,29 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 #cpw .st{font-size:13px;color:var(--mut)}
 #cpw .fl{margin:6px 0}
 #cpmsg{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;max-height:34vh;overflow:auto;margin-top:6px}
+
+#taskbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--card);border-bottom:1px solid var(--bd);margin:0 -8px 6px;padding:2px 3px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:39;background:var(--card)}
+#tbrow{display:flex;flex-wrap:nowrap;gap:1px;overflow-x:auto;align-items:center}
+#taskbar button,#tbshow{background:transparent;color:var(--fg);border:0;border-radius:5px;padding:11px 3px;font-size:12px;white-space:nowrap;cursor:pointer}
+#taskbar button.open{background:var(--ac);color:#fff}
+#tbhide{margin-left:auto;color:var(--mut)!important}
+#tbshow{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);right:6px;z-index:40;background:var(--card);border:1px solid var(--bd);padding:7px 10px;opacity:.9;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+#tbmenu{position:fixed;z-index:45;background:var(--card);border:1px solid var(--bd);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.3);min-width:200px;max-width:92vw;padding:4px}
+#tbmenu button{display:block;width:100%;text-align:left;background:transparent;color:var(--fg);border:0;border-radius:5px;padding:12px 14px;font-size:15px}
+#tbmenu button:active{background:var(--bd)}
+#tbmenu button.off{opacity:.5}
+#tbmenu .sep{border-top:1px solid var(--bd);margin:3px 0}
+#tbmenu .chk::before{content:"\2713\00a0";visibility:hidden}#tbmenu .chk.on::before{visibility:visible}
+#gdset{position:fixed;z-index:46;left:8px;right:8px;max-width:440px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.3);max-height:80vh;overflow:auto}
+#top.fixbar{top:calc(env(safe-area-inset-top,0px) + var(--tbh,0px))}
 </style></head><body>
-<h1>Dubbing player and subtitle editor</h1>
+<div id="taskbar"><div id="tbrow"><button data-m="file">File</button><button data-m="project">Project</button><button data-m="drive">Drive</button><button data-m="video">Video</button><button data-m="colab">Colab</button><button data-m="run">Run</button><button data-m="session">Session</button><button data-m="settings">Settings</button><button id="tbhide" title="Hide the task bar">&#9650;</button></div></div>
+<button id="tbshow" title="Show the task bar" style="display:none">&#9776; Menu</button>
+<div id="tbmenu" style="display:none"></div>
+<div id="gdset" style="display:none"><div class="row"><b>Drive settings</b><button class="alt" id="gdpclose" style="margin-left:auto">Close</button></div><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div><div class="row"><button class="alt" id="gdfb">Choose basque-dubbing folder</button><button class="alt" id="gdfp">Choose projects folder</button><button class="alt" id="gdfc">Choose Lines folder</button><button class="alt" id="gdfs">Choose Translation folder</button>
+<button class="alt" id="gdft">Choose temp folder</button></div><div id="gdfinfo" style="font-size:12px;color:var(--mut)"></div></div>
+<div id="legacy" style="display:none">
 <div class="row">
 <label class="btn">1. Pick the video<input id="fv" type="file" accept="video/*,.mkv"></label>
 
@@ -64,7 +85,8 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 
 <button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button><button id="cpopen">Create project</button><button id="fauto" style="display:none">Fully automatic</button><button class="alt" id="colabbtn" style="display:none">Open Colab</button><button class="alt" id="nbcheck" style="display:none">Check notebook</button>
 </div>
-<div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div><div class="row"><button class="alt" id="gdfb">Choose basque-dubbing folder</button><button class="alt" id="gdfp">Choose projects folder</button></div><div id="gdfinfo" style="font-size:12px;color:var(--mut)"></div></details></div>
+<div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button></div>
+</div>
 <div id="top">
 <video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
 <input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
@@ -166,8 +188,11 @@ function cuTag(l){if(!l.cu)return '';const c=l.cu,col=(c.src==='you'||c.sure!=='
 function cardHtml(l,i){return '<div class="t">'+(i+1)+(tk('tkL')?' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s':'')+(tk('tkC')?cuTag(l):'')+hdrMarks(l)+'</div>'+cardBody(l);}
 const ONOFF=/^\((ON|OFF|ON-OFF|OFF-ON|DE)\??\)$/;
 function mkHtml(x){return '<b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>';}
-function enPlain(l){const w=wordsOf(l.text),m=tk('tkM')?(l.marks||[]):[],out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push(mkHtml(x)));if(p<w.length)out.push(hlw(w[p],l,p));}return out.join(' ');}
-function euPlain(l){const w=euWords(l.eu),m=tk('tkM')?(l.eumarks||[]).filter(x=>x.pos!==null&&x.pos!==undefined):[],out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push(mkHtml(x)));if(p<w.length){out.push(lipOn()?lipSpan(w[p],euEff(l,w[p],p),$('euA').checked?'oa':'o',false):esc(w[p]));}}return out.join(' ');}
+function wrapTok(toks){const MAX=50;let out='',cur=0;toks.forEach(t=>{if(cur>0&&cur+1+t.n>MAX){out+='<br>';cur=0;}else if(cur>0){out+=' ';cur++;}out+=t.h;cur+=t.n;});return out;}
+function mkLen(x){return (x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':'')).length;}
+function tokOf(pm,wh,wn){return {h:pm.map(mkHtml).concat(wh===null?[]:[wh]).join(' '),n:pm.reduce((a,x)=>a+mkLen(x)+1,0)+wn-(wh===null?1:0)};}
+function enPlain(l){const w=wordsOf(l.text),m=tk('tkM')?(l.marks||[]):[],toks=[];let pm=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>pm.push(x));if(p<w.length){toks.push(tokOf(pm,hlw(w[p],l,p),w[p].length));pm=[];}}if(pm.length)toks.push(tokOf(pm,null,0));return wrapTok(toks);}
+function euPlain(l){const w=euWords(l.eu),m=tk('tkM')?(l.eumarks||[]).filter(x=>x.pos!==null&&x.pos!==undefined):[],toks=[];let pm=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>pm.push(x));if(p<w.length){toks.push(tokOf(pm,lipOn()?lipSpan(w[p],euEff(l,w[p],p),$('euA').checked?'oa':'o',false):esc(w[p]),w[p].length));pm=[];}}if(pm.length)toks.push(tokOf(pm,null,0));return wrapTok(toks);}
 function hdrMarks(l){return '';const m=(l.marks||[]).filter(x=>ONOFF.test(x.mark)).slice().sort((a,b)=>a.pos-b.pos);return m.map(x=>' | <b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>').join('');}
 function enPlainOld(l){return wordsOf(l.text).map((w,p)=>hlw(w,l,p)).join(' ');}
 function euPlainOld(l){return euWords(l.eu).map((w,p)=>{const c=euBg(euEff(l,w,p));return c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w)+'</span>':esc(w);}).join(' ');}
@@ -595,7 +620,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 19-Dec lines 28');
+say('page version: 20-Dec temp 34');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -603,7 +628,7 @@ function gdCfgGet(){if(window._gd)return window._gd;try{return JSON.parse(localS
 $('gdsaveset').onclick=()=>{const c={cid:$('gdcid').value.trim(),key:$('gdkey').value.trim(),app:$('gdapp').value.trim()};
   if(!c.cid||!c.key||!c.app){say('Fill the three boxes: client ID, API key and project number.');return;}
   try{localStorage.setItem('dub_gd',JSON.stringify(c));window._gd=null;say('Drive settings kept in this browser.');}catch(e){window._gd=c;say('This browser would not keep the settings: used until the page closes.');}
-  $('gdcid').value=$('gdkey').value=$('gdapp').value='';$('gdset').open=false;};
+  $('gdcid').value=$('gdkey').value=$('gdapp').value='';$('gdset').style.display='none';};
 function gdScript(src){return gdP[src]||(gdP[src]=new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.async=true;t.onload=res;t.onerror=()=>rej(new Error('SCRIPT'));document.head.appendChild(t);}));}
 async function gdReady(){const c=gdCfgGet();if(!c.cid||!c.key||!c.app)throw new Error('SETTINGS');
   await gdScript('https://accounts.google.com/gsi/client');await gdScript('https://apis.google.com/js/api.js');
@@ -621,6 +646,8 @@ async function gdPick(multi,kind,query){const c=await gdReady();const tok=await 
     else{const f=gdFolders();
       if(f.base)views.push(mk().setParent(f.base.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('basque-dubbing'));
       if(f.proj)views.push(mk().setParent(f.proj.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('projects'));
+      if(f.lines)views.push(mk().setParent(f.lines.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('Lines'));
+      if(f.tr)views.push(mk().setParent(f.tr.id).setIncludeFolders(true).setSelectFolderEnabled(false).setLabel('Translation'));
       if(!views.length)views.push(mk().setIncludeFolders(true).setSelectFolderEnabled(false));}
     let b=new google.picker.PickerBuilder();views.forEach(v=>{b=b.addView(v);});
     b=b.setOAuthToken(tok).setDeveloperKey(c.key).setAppId(c.app).setCallback(d=>{if(d.action===google.picker.Action.PICKED)res(d.docs||[]);else if(d.action===google.picker.Action.CANCEL)res([]);});
@@ -665,7 +692,7 @@ $('gdsave').onclick=async()=>{if(!lines.length&&!meta){say('no lines to save');r
     const p2=n=>String(n).padStart(2,'0'),d=new Date(),st=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds());
     let id=gdProj&&gdProj.id;
     if(id){const bk=fnameP().replace(/\.json$/,'')+'_backup_'+st+'.json';
-      const r1=await fetch(GD+'files/'+id+'/copy?supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({name:bk})});
+      const r1=await fetch(GD+'files/'+id+'/copy?supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(bkBody(bk))});
       if(!r1.ok)throw new Error('the backup copy failed (Drive '+r1.status+'): nothing was changed');
       say('Drive: backup copy of the PREVIOUS version made: '+bk);
       const r2=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{...H,'Content-Type':'application/json'},body:text});
@@ -797,11 +824,11 @@ $('colabbtn').onclick=async()=>{if(!meta)return;
     const d=docs[0];if(!/\.ipynb$/i.test(d.name||'')){say('Drive: "'+(d.name||'?')+'" is not a notebook (.ipynb).');return;}
     meta.notebook={id:d.id,name:d.name};dirty=true;stat();say('Notebook linked: '+d.name+'. Save the project, then tap Open Colab again.');}catch(e){gdErr(e);}};
 const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Portuguese:'pt'};
-let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown';
+let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown',nbWarned=false;
 function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad==='ok'?'#2e9e4f':(bad==='wait'?'#d98200':(bad?'var(--bad)':'var(--mut)'));e.style.fontWeight='bold';}
 function nbSet(st,text,bad){const old=nbState;nbState=st;
-  if(st==='stopped'&&old!=='stopped')say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (it finished, timed out or went idle), then press Fully automatic again.');
-  if(st==='running'&&old==='stopped')say('The Colab notebook is answering again.');
+  if(st==='stopped'&&old!=='stopped'&&!nbWarned){nbWarned=true;say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (it finished, timed out or went idle), then press Fully automatic again.');}
+  if(st==='running'){if(old==='stopped')say('The Colab notebook is answering again.');nbWarned=false;}
   nbShow(text,bad);}
 async function nbPoll(){
   if(!meta||!meta.job||!meta.job.beat)return;
@@ -814,32 +841,42 @@ async function nbPoll(){
     else nbSet('stopped','Colab notebook: NOT ANSWERING. Tap Open Colab and run the listener cell.',true);
   }catch(e){nbShow('Colab notebook: cannot check ('+String(e.message||e).slice(0,60)+'). Tap Check notebook.',true);}}
 function nbStart(){nbN=null;nbChanged=false;nbState='unknown';if(nbTimer)clearInterval(nbTimer);nbPoll();nbTimer=setInterval(nbPoll,10000);}
-async function nbEnsure(){const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return false;}
-  await gdReady();await gdToken();const J=meta.job=meta.job||{};
+async function nbEnsure(){const pf=gdFolders().temp;if(!pf){say('Choose the temp folder in Drive settings first (the temp folder inside basque-dubbing): job files and backups go there, so projects/ keeps only the project files.');return false;}
+  await gdReady();await gdToken();if(!meta.job||meta.job.folder!==pf.id)meta.job={folder:pf.id};const J=meta.job;
   if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
+function applyLip(Lp){let k=0;Object.keys(Lp||{}).forEach(w=>{if(!(w in lip)){lip[w]=Lp[w];k++;}});if(k){dirty=true;persist();build();select(sel>=0?sel:0);}say('LIP SOUNDS from the notebook: '+k+' new words (your own edits are kept).');}
+function applyTranslation(T){let k=0;snap();
+  (T||[]).forEach(o=>{const L=lines[(+o.n)-1];if(L&&!(L.eu||'').trim()&&o.basque){L.eu=String(o.basque).replace(/\s+/g,' ').trim();L.eudraft=L.eu;L.eucarried=false;k++;}});
+  if(!k){say('The notebook sent no translation for empty Basque boxes (yours are never replaced).');return;}
+  dirty=true;persist();build();select(sel>=0?sel:0);
+  say('TRANSLATION from the notebook: '+k+' lines filled into the Basque box (machine draft: edit it freely). Not saved yet: use Save to Drive.');}
 function applyAutoLines(L){
   if(!Array.isArray(L)||!L.length){say('The notebook made no lines.');return;}
-  if(lines.some(l=>(l.eu||'').trim())){say('Your project already has Basque text: the automatic lines were NOT applied. Yours are kept.');return;}
+  if(lines.length){say('Your project already has lines: the notebook lines were NOT applied. Yours are kept.');return;}
   snap();
   lines=L.map(l=>({start:+l.start,end:+l.end,who:l.who||'',gen:l.gen||'',text:l.text||'',marks:l.marks||[],eu:'',eumarks:[],eucarried:false})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
   sel=-1;dirty=true;build();select(0);persist();
   say('LINES from the notebook: '+lines.length+' lines | pause marks '+lines.reduce((a,l)=>a+l.marks.length,0)+' | speakers '+Array.from(new Set(lines.map(l=>l.who))).join(', ')+'. Open the Lines tab to read them. Not saved yet: use Save to Drive.');}
+function bkBody(n){const t=gdFolders().temp;if(!t){say('The temp folder is not chosen: this backup copy will sit next to the original. Choose it in Drive settings.');return {name:n};}return {name:n,parents:[t.id]};}
 let jobBusy=false;
 async function jobRun(){
   if(jobBusy){say('A job is already waiting for the notebook.');return;}
   if(!meta||meta.mode!=='auto'){say('Create an Automatic project first.');return;}
-  const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return;}
+  const pf=gdFolders().temp;if(!pf){say('Choose the temp folder in Drive settings first (the temp folder inside basque-dubbing): job files and backups go there, so projects/ keeps only the project files.');return;}
   jobBusy=true;
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
-    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:['prepare'].concat((meta.steps&&meta.steps.lines)?['lines']:[]),srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const needLines=!lines.length,ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),need=ctx.filter(x=>!x.eu).map(x=>x.n);
+    ctx.forEach(x=>{delete x.eu;});
+    const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(st0.lip?['lipsounds']:[]).concat((st0.tr&&(need.length||needLines))?['translate']:[]);
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'context',srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_result.json');
     await upd('job',jt,meta.name+'_job.json');
     dirty=true;stat();nbStart();
-    say('Job '+jid+' (voices, words and lines) written to the folder "'+pf.name+'". Waiting for the notebook ...');
+    say('Job '+jid+' ('+doList.join(', ')+') written to the folder "'+pf.name+'". Waiting for the notebook ...');
     const t0=Date.now();let lastSay=0,lastK='';
     for(;;){
       await new Promise(z=>setTimeout(z,4000));
@@ -848,7 +885,7 @@ async function jobRun(){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'&&r.lines)applyAutoLines(r.lines);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation);}break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
@@ -860,4 +897,107 @@ if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
 say('page ready. Pick the video, then the project file (or the lines in the Lines tab).');
+
+/* ===== Task bar (page 29): menus drive the existing buttons; two states: fixed and hidden ===== */
+(function(){
+const tb=$('taskbar'),mn=$('tbmenu'),gp=$('gdset');let openKey=null;
+const click=id=>()=>$(id).click();
+const needProj=(f)=>()=>{if(!meta){say('Create or open a project first (Project > New project, or Project > Open Project).');return;}f();};
+const mkProject=(mode)=>{$('cpmsg').textContent='';$('cpmode').value=mode;cpModeUi();$('cpw').style.display='block';};
+const OPENS=[['Lines (.csv or .srt)',click('fl')],['Marks (.csv)',click('fm')],['Close-ups (.csv)',click('fc')],['Lip sounds: words (.csv)',click('fp')],['Lip sounds: lines (.csv)',click('fq')],['Translation / Basque (.csv or .srt)',click('fb')],['Basque marks (.csv)',click('fbm')]];
+const SAVES=[['Lines (.csv)',click('save')],['Marks (.csv)',click('savem')],['Close-ups (.csv)',click('cusave')],['Lip sounds: words (.csv)',click('lipsave')],['Lip sounds: lines (.csv)',click('qsave')],['Translation / Basque (.csv)',click('trsave')],['Basque marks (.csv)',click('trsavem')]];
+function subMenu(key,title,list){mn.innerHTML='';
+  const h=document.createElement('div');h.textContent=title;h.style.cssText='padding:8px 14px 4px;font-size:12px;color:var(--mut)';mn.appendChild(h);
+  list.forEach(it=>{const b=document.createElement('button');b.textContent=it[0];b.onclick=()=>{closeMenu();try{it[1]();}catch(e){say('menu error: '+e);}};mn.appendChild(b);});
+  const d=document.createElement('div');d.className='sep';mn.appendChild(d);
+  const bk=document.createElement('button');bk.textContent='\u2039 Back';bk.onclick=()=>{const btn=tb.querySelector('button[data-m="'+key+'"]');closeMenu();openMenu(key,btn);};mn.appendChild(bk);
+  const r=tb.querySelector('button[data-m="'+key+'"]').getBoundingClientRect(),w=mn.offsetWidth;mn.style.left=Math.max(4,Math.min(r.left,innerWidth-w-4))+'px';}
+const TABNAME={lines:'Lines',marks:'Marks',cu:'Close-ups',lip:'Lip sounds',tr:'Translation',rec:'Dubbing'};
+function tabKey(){for(const k of TABS)if(!$('t_'+k).classList.contains('alt'))return k;return 'lines';}
+const p2=n=>String(n).padStart(2,'0');
+function stamp(){const d=new Date();return d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds());}
+function srtTime(t){const ms=Math.round(Math.max(0,t)*1000);return p2(Math.floor(ms/3600000))+':'+p2(Math.floor(ms/60000)%60)+':'+p2(Math.floor(ms/1000)%60)+','+String(ms%1000).padStart(3,'0');}
+function srtText(eu){let n=0;const out=[];lines.forEach(l=>{const tx=String(eu?(l.eu||''):(l.text||'')).replace(/\s*\n\s*/g,' ').trim();if(!tx)return;n++;out.push(n+'\n'+srtTime(l.start)+' --> '+srtTime(l.end)+'\n'+tx+'\n');});return out.join('\n');}
+function baseName(){const raw=(meta&&meta.name)||((vname+' '+lname).match(/clip[A-Za-z0-9]+/)||[])[0]||(vname||lname||'project').replace(/\.[^.]+$/,'');return String(raw).replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'')||'project';}
+function capture(ids){return new Promise(res=>{const got=[],real=downloads;downloads={save:({filename,data})=>{if(typeof data==='string')got.push({name:filename,data:data});return Promise.resolve({status:'prepared for Drive'});}};
+  ids.forEach(id=>$(id).click());setTimeout(()=>{downloads=real;res(got);},400);});}
+async function drUpload(folder,name,mime,text){
+  const tok=await gdToken(),H={Authorization:'Bearer '+tok};
+  const q="name='"+name.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"' and '"+folder.id+"' in parents and trashed=false";
+  const r=await fetch(GD+'files?q='+encodeURIComponent(q)+'&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true',{headers:H});
+  if(!r.ok)throw new Error('looking in the folder failed (Drive '+r.status+'): choose the folder again in Drive settings');
+  const found=((await r.json()).files||[])[0];let id,bk='';
+  if(found){id=found.id;const dot=name.lastIndexOf('.');bk=name.slice(0,dot)+'_backup_'+stamp()+name.slice(dot);
+    const r1=await fetch(GD+'files/'+id+'/copy?supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(bkBody(bk))});
+    if(!r1.ok)throw new Error('the backup copy failed (Drive '+r1.status+'): nothing was changed');
+    const r2=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{...H,'Content-Type':mime+'; charset=UTF-8'},body:text});
+    if(!r2.ok)throw new Error('saving failed (Drive '+r2.status+')');}
+  else{const b='dub'+Date.now(),m0={name:name,mimeType:mime,parents:[folder.id]};
+    const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(m0)+'\r\n--'+b+'\r\nContent-Type: '+mime+'; charset=UTF-8\r\n\r\n'+text+'\r\n--'+b+'--';
+    const r=await fetch(GU+'files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{...H,'Content-Type':'multipart/related; boundary='+b},body});
+    if(!r.ok)throw new Error('saving failed (Drive '+r.status+')'+': the page may not have access to this folder, choose it again in Drive settings');
+    id=(await r.json()).id;}
+  const back=await (await gdGet(id)).text();
+  return {id:id,backup:bk,same:back===text};}
+async function drSave(fmt){const k=tabKey(),f=gdFolders(),isTr=(k==='tr'),fo=isTr?f.tr:f.lines,FN=isTr?'Translation':'Lines';
+  if(!fo){say('Choose the '+FN+' folder in Drive settings first (create a folder called '+FN+' in Drive). The '+TABNAME[k]+' tab saves there.');showGd(true);return;}
+  if(!lines.length){say('no lines to save');return;}
+  try{await gdReady();await gdToken();trFlush();let files=[];
+    if(fmt==='srt'){const eu=(k==='tr'),tx=srtText(eu);if(!tx){say('Nothing to save: no '+(eu?'Basque':'English')+' text in the lines.');return;}files=[{name:baseName()+(eu?'_eu':'')+'.srt',data:tx}];}
+    else{const ids={lines:['save'],marks:['savem'],cu:['cusave'],lip:['lipsave','qsave'],tr:['trsave','trsavem']}[k];const bn=baseName();files=(await capture(ids)).map(x=>({name:bn+'_'+x.name.replace(/^clip[A-Za-z0-9]+_/,''),data:x.data}));}
+    if(!files.length){say('Nothing was produced for the '+TABNAME[k]+' tab.');return;}
+    for(const x of files){const r=await drUpload(fo,x.name,fmt==='srt'?'application/x-subrip':'text/csv',x.data);
+      say('Drive: saved '+x.name+' in the folder "'+fo.name+'"'+(r.backup?' | backup copy of the PREVIOUS version: '+r.backup:' | new file')+' | read back equals what was sent: '+r.same);}
+  }catch(e){gdErr(e);}}
+function drSaveMenu(){const k=tabKey();if(k==='rec'){closeMenu();say('The Dubbing tab holds recordings, not a file to save here. Use the buttons in that tab.');return;}
+  if(k==='lines'||k==='tr')subMenu('drive','Save as which format?',[['CSV',()=>drSave('csv')],['SRT',()=>drSave('srt')]]);else{closeMenu();drSave('csv');}}
+async function drOpen(){const k=tabKey();if(k==='rec'){say('The Dubbing tab has no file to open here.');return;}
+  try{const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
+    const d=docs[0],n=d.name||'';if(!((k==='lines'||k==='tr')?/\.(csv|srt|txt)$/i:/\.(csv|txt)$/i).test(n)){say('Drive: "'+n+'" is not a file type the '+TABNAME[k]+' tab can open.');return;}
+    const f=await gdFetchDoc(d),head=((await f.text()).split(/\r?\n/)[0]||'').toLowerCase();let inp;
+    if(k==='lines')inp='fl';else if(k==='marks')inp='fm';else if(k==='cu')inp='fc';
+    else if(k==='lip')inp=head.indexOf('word_index')>=0?'fq':'fp';
+    else inp=(!/\.srt$/i.test(n)&&head.indexOf('word_index')>=0&&head.indexOf('mark')>=0)?'fbm':'fb';
+    say('Drive: opening '+n+' in the '+TABNAME[k]+' tab (as '+({fl:'lines',fm:'marks',fc:'close-ups',fp:'lip-sound words',fq:'lip-sound lines',fb:'translation',fbm:'Basque marks'})[inp]+').');gdFeed($(inp),f);
+  }catch(e){gdErr(e);}}
+async function drChoose(key,FN){try{const docs=await gdPick(false,'folder');if(!docs.length){say('Drive: no folder chosen.');return;}
+  const f=gdFolders();f[key]={id:docs[0].id,name:docs[0].name};try{localStorage.setItem('dub_gdf',JSON.stringify(f));}catch(e){say('This browser would not keep the folder choice.');}
+  gdFolderInfo();say('Drive: '+FN+' folder set to "'+docs[0].name+'".');}catch(e){gdErr(e);}}
+$('gdft').onclick=()=>drChoose('temp','temp');$('gdfc').onclick=()=>drChoose('lines','Lines');$('gdfs').onclick=()=>drChoose('tr','Translation');
+gdFolderInfo=function(){const f=gdFolders(),g=x=>x?x.name:'not chosen';$('gdfinfo').textContent='basque-dubbing: '+g(f.base)+' | projects: '+g(f.proj)+' | Lines: '+g(f.lines)+' | Translation: '+g(f.tr)+' | temp: '+g(f.temp);};gdFolderInfo();
+const MENUS={
+ file:[['Open','',()=>subMenu('file','Open which file?',OPENS)],['Save','',()=>subMenu('file','Save which file?',SAVES)]],
+ project:[['Open Project','Pick a project file (.json) from this device',click('fprj')],['Save Project','Download the project (.json) to this device',click('saveprj')],'-',['New project...','',click('cpopen')]],
+ drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
+ video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
+ colab:[['Open Colab','',needProj(click('colabbtn'))],['Check Notebook','',needProj(click('nbcheck'))]],
+ run:[['Automatic','',()=>{if(!meta){say('No project is open: choose Automatic in the window that opened, then press Create project, then Run > Automatic again.');mkProject('auto');return;}if(meta.mode!=='auto'){say('This project is Manual. Create an Automatic project to use Run > Automatic.');return;}$('fauto').click();}],
+      ['Manual','',()=>{if(!meta){mkProject('manual');return;}say(meta.mode==='manual'?'Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).':'This project is Automatic. Create a Manual project to choose the steps by hand.');}]],
+ session:[['Restore Last Session','',click('restore')]],
+ settings:[['Theme: automatic','',()=>setTheme('auto'),0,'th_auto'],['Theme: light','',()=>setTheme('light'),0,'th_light'],['Theme: dark','',()=>setTheme('dark'),0,'th_dark'],'-',['Hide task bar','',()=>setBar('hidden')]]
+};
+function setTheme(t){const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);try{localStorage.setItem('dub_theme',t);}catch(e){}}
+function curTheme(){const t=document.documentElement.getAttribute('data-theme');return t||'auto';}
+try{const t=localStorage.getItem('dub_theme');if(t&&t!=='auto')setTheme(t);}catch(e){}
+function closeMenu(){mn.style.display='none';openKey=null;tb.querySelectorAll('button.open').forEach(b=>b.classList.remove('open'));}
+function showGd(on){closeMenu();gp.style.display=on?'block':'none';if(on){gp.style.top=(tb.offsetHeight+(parseFloat(getComputedStyle(tb).top)||0)+6)+'px';try{gdFolderInfo();}catch(e){}}}
+$('gdpclose').onclick=()=>showGd(false);
+function openMenu(key,btn){
+  if(openKey===key){closeMenu();return;}closeMenu();gp.style.display='none';openKey=key;btn.classList.add('open');mn.innerHTML='';
+  MENUS[key].forEach(it=>{if(it==='-'){const d=document.createElement('div');d.className='sep';mn.appendChild(d);return;}
+    const b=document.createElement('button');b.textContent=String(it[0]).replace('{tab}',TABNAME[tabKey()])+(it[1]&&it[3]?' ('+it[1]+')':'');if(it[3])b.className='off';
+    if(it[4]){b.classList.add('chk');if(curTheme()===it[4].slice(3))b.classList.add('on');}
+    b.onclick=()=>{if(key==='file'||it[5]){it[2]();return;}closeMenu();try{it[2]();}catch(e){say('menu error: '+e);}};mn.appendChild(b);});
+  mn.style.display='block';const r=btn.getBoundingClientRect(),w=mn.offsetWidth;
+  mn.style.top=(r.bottom+2)+'px';mn.style.left=Math.max(4,Math.min(r.left,innerWidth-w-4))+'px';}
+tb.querySelectorAll('button[data-m]').forEach(b=>{b.onclick=e=>{e.stopPropagation();openMenu(b.dataset.m,b);};});
+document.addEventListener('pointerdown',e=>{if(mn.style.display!=='none'&&!mn.contains(e.target)&&!tb.contains(e.target))closeMenu();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();showGd(false);}});
+function setBar(s){closeMenu();showGd(false);const h=s==='hidden';tb.style.display=h?'none':'';$('tbshow').style.display=h?'':'none';
+  document.documentElement.style.setProperty('--tbh',h?'0px':tb.offsetHeight+'px');try{localStorage.setItem('dub_tb',s);}catch(e){}}
+$('tbhide').onclick=()=>setBar('hidden');$('tbshow').onclick=()=>setBar('fixed');
+let st='fixed';try{st=localStorage.getItem('dub_tb')||'fixed';}catch(e){}
+setBar(st==='hidden'?'hidden':'fixed');
+addEventListener('resize',()=>{if(tb.style.display!=='none')document.documentElement.style.setProperty('--tbh',tb.offsetHeight+'px');});
+})();
 </script></body></html>

@@ -1,7 +1,7 @@
-# listener.py (version N4): jobs from the page, heartbeat, prepare.
+# listener.py (version N6): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N4 lines'
+VERSION = 'N6 temp'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -10,7 +10,8 @@ UNASSIGN = globals().get('UNASSIGN', True)
 import os, sys, json, time, glob, subprocess
 import threading, csv, importlib, gc, traceback
 
-P = B + 'projects/'
+P = B + 'temp/'
+os.makedirs(P, exist_ok=True)
 RUN_ID = str(time.time())
 STATE = {'state': 'starting', 'step': ''}
 if 'STOP_PREV' in globals():
@@ -208,6 +209,54 @@ def run_prepare(job, rp):
                   'audio/' + proj + '/background.wav',
                   'scripts/' + proj + '_words.csv']}
 
+PROMPTS = {
+ 'lines.v1': (
+  'This video has the dialogue below: word '
+  'number | start | end | word. Punctuation '
+  'was lost. Using the sound and the '
+  'picture, group the words into WHOLE '
+  'sentences, each spoken by ONE person. A '
+  'short shout or reply is its own sentence. '
+  'Use every word once, in order, and change '
+  'no word. Answer ONLY with a JSON list of '
+  'objects with the keys last (number of the '
+  'last word), text (the sentence with '
+  'punctuation), person (P1, P2, ..., the '
+  'same label for the same person), gender '
+  '(M or W) and sure (yes or no).\n'),
+ 'translate.plain.v1': (
+  'Translate these English film dialogue '
+  'sentences into natural spoken Basque '
+  'for dubbing. Columns: n | speaker | '
+  'maximum characters | English. Keep tone '
+  'and meaning, stay near the maximum, '
+  'plain text with punctuation. Answer '
+  'ONLY with a JSON list of objects with '
+  'the keys n and basque.\n'),
+ 'translate.context.v1': (
+  'Translate these English film dialogue '
+  'sentences into natural spoken Basque '
+  'for dubbing. Columns: n | speaker | '
+  'maximum characters | seconds | context | '
+  'English. Natural Basque comes first; the '
+  'context is advice only. "pause after word '
+  'K" means the actor stops for a moment '
+  '(< 1 to 2 s, / 2 to 5 s, // 5 to 10 s) '
+  'after the K-th English word: keep a '
+  'natural break at about the same place in '
+  'the Basque. "starts" and "ends" tell what '
+  'the actor\'s mouth does on the first and '
+  'last sound of the English line (lips '
+  'closing = p b m, teeth on lip = f v, open '
+  'O): when it is natural, start or end the '
+  'Basque with a similar mouth movement. Stay '
+  'near the maximum characters. Keep tone and '
+  'meaning. Plain text with punctuation. '
+  'Answer ONLY with a JSON list of objects '
+  'with the keys n and basque.\n'),
+}
+PROMPT_STATUS = 'candidate: not yet chosen as final'
+
 API = ('https://generativelanguage.'
        'googleapis.com/v1beta/models/')
 
@@ -349,7 +398,7 @@ def run_lines(job, rp, t_all):
     vn = (job.get('video') or {}).get('name', '')
     vp = B + 'clips/' + vn
     wf = B + 'scripts/' + proj + '_words.csv'
-    lf = B + 'scripts/' + proj + '_lines.json'
+    lf = P + proj + '_lines.json'
 
     def rep(step, msg):
         STATE['state'] = 'working'
@@ -395,20 +444,7 @@ def run_lines(job, rp, t_all):
         '%d | %.2f | %.2f | %s' % (
             i, w['s'], w['e'], w['w'])
         for i, w in enumerate(rows))
-    pr = (
-        'This video has the dialogue below: word '
-        'number | start | end | word. Punctuation '
-        'was lost. Using the sound and the '
-        'picture, group the words into WHOLE '
-        'sentences, each spoken by ONE person. A '
-        'short shout or reply is its own sentence. '
-        'Use every word once, in order, and change '
-        'no word. Answer ONLY with a JSON list of '
-        'objects with the keys last (number of the '
-        'last word), text (the sentence with '
-        'punctuation), person (P1, P2, ..., the '
-        'same label for the same person), gender '
-        '(M or W) and sure (yes or no).\n' + table)
+    pr = PROMPTS['lines.v1'] + table
     ans, mdl = gem_json(pr, vp)
     rep('lines 2 of 2', 'building the lines')
     L = build_lines(rows, ans)
@@ -425,6 +461,191 @@ def run_lines(job, rp, t_all):
             if l['sure'] == 'no' else ''))
         print('  EN:', l['text'])
     return {'lines': L, 'lines_model': mdl}
+
+_CMU = {}
+
+def cmu():
+    if not _CMU:
+        import cmudict
+        _CMU['d'] = cmudict.dict()
+    return _CMU['d']
+
+def lk(w):
+    import re
+    return re.sub(r"[^A-Za-z']", '', w).strip(
+        "'").lower()
+
+def run_lipsounds(job, rp, t_all, made):
+    need('cmudict', 'cmudict')
+    import re
+    D = cmu()
+    ctx = job.get('ctx') or made or []
+    LIPS, TEETH, OPEN = (
+        {'P', 'B', 'M'}, {'F', 'V'}, {'AO', 'OW'})
+
+    def groups(ph):
+        g = set()
+        for p in ph:
+            b = re.sub(r'[0-9]', '', p)
+            if b in LIPS:
+                g.add('L')
+            if b in TEETH:
+                g.add('T')
+            if b in OPEN:
+                g.add('O')
+        return g
+
+    words = set()
+    for l in ctx:
+        for w in str(l.get('text', '')).split():
+            if lk(w):
+                words.add(lk(w))
+    lip, missing = {}, []
+    for k in sorted(words):
+        if k not in D:
+            lip[k] = {'tag': '', 'varies': False}
+            missing.append(k)
+            continue
+        sets = [groups(v) for v in D[k]]
+        lip[k] = {'tag': ''.join(sorted(sets[0])),
+                  'varies': any(
+                      x != sets[0] for x in sets)}
+    print('lip sounds:', len(lip), 'words | not in '
+          'the dictionary:', missing or 'none')
+    return {'lip': lip, 'lip_missing': missing}
+
+def edge_sound(text, first):
+    import re
+    D = cmu()
+    ws = [lk(w) for w in str(text).split()
+          if lk(w)]
+    if not ws:
+        return ''
+    w = ws[0] if first else ws[-1]
+    if w not in D:
+        return ''
+    ph = re.sub(r'[0-9]', '',
+                D[w][0][0 if first else -1])
+    if ph in ('P', 'B', 'M'):
+        return 'lips closing'
+    if ph in ('F', 'V'):
+        return 'teeth on lip'
+    if ph in ('AO', 'OW'):
+        return 'open O'
+    return ''
+
+def context_of(l):
+    bits = []
+    for m in l.get('marks', []):
+        if m.get('mark') in ('<', '/', '//') \
+                and int(m.get('pos', 0)) > 0:
+            bits.append('pause %s after word %d'
+                        % (m['mark'], int(m['pos'])))
+    a = edge_sound(l.get('text', ''), True)
+    b = edge_sound(l.get('text', ''), False)
+    if a:
+        bits.append('starts: ' + a)
+    if b:
+        bits.append('ends: ' + b)
+    return '; '.join(bits) or '-'
+
+def run_translate(job, rp, t_all, made):
+    import hashlib
+    proj = job['project']
+    variant = job.get('prompt') or 'plain'
+    pid = 'translate.%s.v1' % (
+        'context' if variant == 'context'
+        else 'plain')
+    ctx = job.get('ctx') or []
+    page_ctx = bool(ctx)
+    if not ctx and made:
+        ctx = [{'n': i + 1, 'who': l.get('who', ''),
+                'start': l['start'], 'end': l['end'],
+                'text': l['text'],
+                'marks': l.get('marks', [])}
+               for i, l in enumerate(made)]
+    need_n = job.get('need')
+    src = []
+    for l in ctx:
+        if not l.get('text'):
+            continue
+        if page_ctx and need_n is not None \
+                and l['n'] not in need_n:
+            continue
+        src.append({
+            'n': l['n'], 'who': l.get('who', ''),
+            'slot': round(float(l['end'])
+                          - float(l['start']), 2),
+            'text': l['text'],
+            'ctx': context_of(l)
+            if pid.endswith('context.v1') else ''})
+    cf = P + proj + '_translation.json'
+    cache = read_json(cf) or {}
+
+    def key(x):
+        return hashlib.sha1((
+            pid + '|' + x['text'] + '|' + x['ctx']
+        ).encode('utf-8')).hexdigest()[:12]
+
+    todo = [x for x in src if key(x) not in cache]
+    print('prompt:', pid, '(', PROMPT_STATUS, ')')
+    print('lines to translate:', len(todo),
+          '| already translated:',
+          len(src) - len(todo))
+    mdl = 'saved'
+    for a in range(0, len(todo), 40):
+        chunk = todo[a:a + 40]
+        STATE['state'] = 'working'
+        STATE['step'] = 'translate'
+        msg = ('asking Gemini to translate '
+               + str(len(chunk)) + ' lines into '
+               'Basque (text only)')
+        print('translate |', msg)
+        write_json(rp, {
+            'status': 'working',
+            'job_id': job['job_id'],
+            'run': RUN_ID, 'step': 'translate',
+            'message': msg,
+            'elapsed_s': round(time.time() - t_all)})
+        if pid.endswith('context.v1'):
+            rows = '\n'.join(
+                '%d | %s | %d | %.1f | %s | %s' % (
+                    x['n'], x['who'],
+                    max(5, int(round(
+                        14.3 * x['slot']))),
+                    x['slot'], x['ctx'], x['text'])
+                for x in chunk)
+        else:
+            rows = '\n'.join(
+                '%d | %s | %d | %s' % (
+                    x['n'], x['who'],
+                    max(5, int(round(
+                        14.3 * x['slot']))),
+                    x['text'])
+                for x in chunk)
+        ans, mdl = gem_json(PROMPTS[pid] + rows, None)
+        by = {x['n']: x for x in chunk}
+        for o in ans:
+            try:
+                x = by.get(int(o['n']))
+            except Exception:
+                continue
+            if x and str(o.get('basque', '')).strip():
+                cache[key(x)] = ' '.join(
+                    str(o['basque']).split())
+        write_json(cf, cache)
+    res = [{'n': x['n'],
+            'basque': cache.get(key(x), '')}
+           for x in src]
+    miss = [r['n'] for r in res if not r['basque']]
+    print('====== TRANSLATION ======')
+    for x, r in zip(src, res):
+        print('%d) EN: %s' % (x['n'], x['text']))
+        if x['ctx'] and x['ctx'] != '-':
+            print('   context:', x['ctx'])
+        print('   EU: %s' % (r['basque'] or '(none)'))
+    return {'translation': res, 'tr_model': mdl,
+            'tr_missing': miss, 'tr_prompt': pid}
 
 def handle(job, rp):
     act = job.get('action')
@@ -447,12 +668,22 @@ def handle(job, rp):
                    'job_id': job['job_id'],
                    'action': act,
                    'notebook': VERSION}
+            made = None
             if 'prepare' in do:
                 out.update(run_prepare(job, rp))
             if 'lines' in do:
-                out.update(run_lines(job, rp, t_all))
-                out['total_s'] = round(
-                    time.time() - t_all)
+                r = run_lines(job, rp, t_all)
+                out.update(r)
+                made = r.get('lines')
+            if 'lipsounds' in do:
+                out.update(run_lipsounds(
+                    job, rp, t_all, made))
+            if 'translate' in do:
+                out.update(run_translate(
+                    job, rp, t_all, made))
+            out['action'] = act
+            out['total_s'] = round(
+                time.time() - t_all)
         else:
             out = {'status': 'error',
                    'job_id': job['job_id'],
@@ -468,7 +699,7 @@ def handle(job, rp):
     return out
 
 def listen():
-    print(VERSION, '| listening in projects/ (stops',
+    print(VERSION, '| listening in temp/ (stops',
           'after the job, or after', IDLE_MIN,
           'minutes without a job). Press Fully',
           'automatic in the page now.')
@@ -536,7 +767,7 @@ def listen():
             except Exception:
                 pass
     print('stopped. Run the launcher cell again to listen.')
-    print('END OF BLOCK N4')
+    print('END OF BLOCK N6')
     if UNASSIGN:
         print('Releasing the Colab machine now, so',
               'nothing keeps running or costing.')
