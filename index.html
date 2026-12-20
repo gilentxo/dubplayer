@@ -620,7 +620,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 20-Dec marks 35');
+say('page version: 20-Dec mailbox 36');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -842,8 +842,9 @@ async function nbPoll(){
   }catch(e){nbShow('Colab notebook: cannot check ('+String(e.message||e).slice(0,60)+'). Tap Check notebook.',true);}}
 function nbStart(){nbN=null;nbChanged=false;nbState='unknown';if(nbTimer)clearInterval(nbTimer);nbPoll();nbTimer=setInterval(nbPoll,10000);}
 async function nbEnsure(){const pf=gdFolders().temp;if(!pf){say('Choose the temp folder in Drive settings first (the temp folder inside basque-dubbing): job files and backups go there, so projects/ keeps only the project files.');return false;}
-  await gdReady();await gdToken();if(!meta.job||meta.job.folder!==pf.id)meta.job={folder:pf.id};const J=meta.job;
-  if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_beat.json (save the project to keep it).');}
+  await gdReady();await gdToken();if(!meta.job||meta.job.folder!==pf.id||meta.job.v!==2)meta.job={folder:pf.id,v:2,tag:Math.random().toString(36).slice(2,7)};const J=meta.job;
+  if(J.beat){try{await gdGet(J.beat);}catch(e){delete J.beat;}}
+  if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_'+J.tag+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_'+J.tag+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
 function applyMarks(r,st){let c=0,s=0,un=0;snap();
@@ -881,8 +882,8 @@ async function jobRun(){
     const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'context',srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
-    await upd('result',rt,meta.name+'_result.json');
-    await upd('job',jt,meta.name+'_job.json');
+    await upd('result',rt,meta.name+'_'+J.tag+'_result.json');
+    await upd('job',jt,meta.name+'_'+J.tag+'_job.json');
     dirty=true;stat();nbStart();
     say('Job '+jid+' ('+doList.join(', ')+') written to the folder "'+pf.name+'". Waiting for the notebook ...');
     const t0=Date.now();let lastSay=0,lastK='';
