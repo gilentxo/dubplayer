@@ -1,7 +1,7 @@
-# listener.py (version N6): jobs from the page, heartbeat, prepare.
+# listener.py (version N7): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N6 temp'
+VERSION = 'N7 marks'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -470,6 +470,185 @@ def cmu():
         _CMU['d'] = cmudict.dict()
     return _CMU['d']
 
+CU_MIN = 0.30
+FEW = 0.5
+JUMP = 1.5
+NEAR = 0.02
+EDGE = 0.15
+MIN_FR = 3
+FACE_FPS = 10
+MODEL_URL = ('https://storage.googleapis.com/'
+             'mediapipe-models/face_landmarker/'
+             'face_landmarker/float16/1/'
+             'face_landmarker.task')
+
+def find_cuts(vp):
+    from scenedetect import detect, ContentDetector
+    sc = detect(vp, ContentDetector(threshold=27.0))
+    def sec(t):
+        return t.seconds if hasattr(
+            t, 'seconds') else t.get_seconds()
+    return [round(sec(x[0]), 3) for x in sc][1:]
+
+def face_track(vp):
+    import urllib.request
+    import cv2
+    import mediapipe as mp
+    from mediapipe.tasks import python as mpp
+    from mediapipe.tasks.python import vision
+    mf = '/content/face_landmarker.task'
+    if not os.path.exists(mf):
+        urllib.request.urlretrieve(MODEL_URL, mf)
+    lm = vision.FaceLandmarker.create_from_options(
+        vision.FaceLandmarkerOptions(
+            base_options=mpp.BaseOptions(
+                model_asset_path=mf),
+            running_mode=vision.RunningMode.IMAGE,
+            num_faces=3))
+    cap = cv2.VideoCapture(vp)
+    W = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+    H = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    step = max(1, int(round(fps / FACE_FPS)))
+    out, i = [], 0
+    while True:
+        ok = cap.grab()
+        if not ok:
+            break
+        if i % step == 0:
+            ok, fr = cap.retrieve()
+            if ok:
+                rgb = cv2.cvtColor(
+                    fr, cv2.COLOR_BGR2RGB)
+                img = mp.Image(
+                    image_format=mp.ImageFormat.SRGB,
+                    data=rgb)
+                res = lm.detect(img)
+                hs = []
+                for f in res.face_landmarks:
+                    ys = [p.y for p in f]
+                    hs.append(max(ys) - min(ys))
+                out.append([round(i / fps, 3),
+                            round(max(hs), 4)
+                            if hs else None])
+        i += 1
+    cap.release()
+    return out, int(W), int(H)
+
+def analyse(ctx, cuts, faces, W, H):
+    import numpy as np
+    ratio = H / W
+
+    def stats(a, b):
+        fr = [h for t, h in faces if a <= t <= b]
+        hv = [h for h in fr if h]
+        return hv, len(fr)
+
+    cu, shots = [], []
+    for l in ctx:
+        a, b = float(l['start']), float(l['end'])
+        hv, n = stats(a, b)
+        flags = []
+        size = ''
+        if not hv:
+            tier = '?'
+            flags.append('no face')
+        else:
+            med = float(np.median(hv))
+            p90 = float(np.percentile(hv, 90))
+            sz = med * ratio
+            size = round(sz, 3)
+            tier = 'CU' if sz >= CU_MIN else 'M'
+            if len(hv) / max(n, 1) < FEW:
+                flags.append('few frames')
+            if med > 0 and p90 / med > JUMP:
+                flags.append('jump')
+            if abs(sz - CU_MIN) < NEAR:
+                flags.append('near limit')
+        cu.append({
+            'n': l['n'], 'tier': tier, 'size': size,
+            'face': int(round(
+                100 * len(hv) / max(n, 1))),
+            'sure': 'no' if flags else 'yes',
+            'flags': ';'.join(flags)})
+        words = len(str(l.get('text', '')).split())
+        for c in cuts:
+            if not (a + EDGE <= c <= b - EDGE) \
+                    or words < 2:
+                continue
+            nxt = min([x for x in cuts if x > c]
+                      + [b])
+            h2, n2 = stats(c, min(nxt, b))
+            if n2 == 0 or len(h2) < MIN_FR \
+                    or len(h2) / n2 < 0.5:
+                t2 = '?'
+            else:
+                t2 = ('CU' if float(np.median(h2))
+                      * ratio >= CU_MIN else 'M')
+            f = (c - a) / max(0.01, b - a)
+            pos = max(1, min(words - 1,
+                             int(round(f * words))))
+            shots.append({'n': l['n'], 'pos': pos,
+                          'mark': t2,
+                          'time': '%.2f' % c})
+    return {'cu': cu, 'shots': shots,
+            'cuts': len(cuts)}
+
+def run_marks(job, rp, t_all, made):
+    proj = job['project']
+    vn = (job.get('video') or {}).get('name', '')
+    vp = B + 'clips/' + vn
+    ctx = job.get('ctx') or []
+    if not ctx and made:
+        ctx = [{'n': i + 1, 'start': l['start'],
+                'end': l['end'], 'text': l['text']}
+               for i, l in enumerate(made)]
+
+    def rep(step, msg):
+        STATE['state'] = 'working'
+        STATE['step'] = step
+        print(step, '|', msg)
+        write_json(rp, {
+            'status': 'working',
+            'job_id': job['job_id'],
+            'run': RUN_ID, 'step': step,
+            'message': msg,
+            'elapsed_s': round(
+                time.time() - t_all)})
+
+    rep('marks 1 of 3', 'installing tools')
+    need('scenedetect', 'scenedetect')
+    need('mediapipe', 'mediapipe')
+    need('cv2', 'opencv-python')
+    cf = P + proj + '_faces.json'
+    sig = [vn, os.path.getsize(vp)]
+    d = read_json(cf)
+    if d and d.get('sig') == sig:
+        cuts, faces = d['cuts'], d['faces']
+        W, H = d['wh']
+        print('cuts and face sizes: reused')
+    else:
+        rep('marks 2 of 3', 'looking for cuts, then '
+            'measuring face sizes in the picture')
+        cuts = find_cuts(vp)
+        faces, W, H = face_track(vp)
+        write_json(cf, {'sig': sig, 'cuts': cuts,
+                        'faces': faces,
+                        'wh': [W, H]})
+    rep('marks 3 of 3', 'deciding close-ups and '
+        'shot changes')
+    r = analyse(ctx, cuts, faces, W, H)
+    print('picture', W, 'x', H, '| cuts:', cuts)
+    print('line | size | face% | tier | sure | flags')
+    for c in r['cu']:
+        print(c['n'], '|', c['size'], '|', c['face'],
+              '|', c['tier'], '|', c['sure'], '|',
+              c['flags'])
+    print('shot marks inside lines:', r['shots']
+          or 'none')
+    r['cut_times'] = cuts
+    return r
+
 def lk(w):
     import re
     return re.sub(r"[^A-Za-z']", '', w).strip(
@@ -675,6 +854,9 @@ def handle(job, rp):
                 r = run_lines(job, rp, t_all)
                 out.update(r)
                 made = r.get('lines')
+            if 'marks' in do:
+                out.update(run_marks(
+                    job, rp, t_all, made))
             if 'lipsounds' in do:
                 out.update(run_lipsounds(
                     job, rp, t_all, made))
@@ -767,7 +949,7 @@ def listen():
             except Exception:
                 pass
     print('stopped. Run the launcher cell again to listen.')
-    print('END OF BLOCK N6')
+    print('END OF BLOCK N7')
     if UNASSIGN:
         print('Releasing the Colab machine now, so',
               'nothing keeps running or costing.')

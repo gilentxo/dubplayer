@@ -620,7 +620,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 20-Dec temp 34');
+say('page version: 20-Dec marks 35');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -846,6 +846,13 @@ async function nbEnsure(){const pf=gdFolders().temp;if(!pf){say('Choose the temp
   if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
+function applyMarks(r,st){let c=0,s=0,un=0;snap();
+  if(st.cu!==false)(r.cu||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||(L.cu&&L.cu.src==='you'))return;L.cu={tier:o.tier||'?',src:'auto',size:String(o.size===undefined?'':o.size),face:String(o.face),sure:o.sure,flags:o.flags||'',sugg:o.tier||'?'};c++;if(o.sure==='no')un++;});
+  if(st.marks!==false)(r.shots||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L)return;L.marks=L.marks||[];const t=parseFloat(o.time);
+    if(L.marks.some(m=>['W','M','CU','N','?'].indexOf(m.mark)>=0&&(m.pos===o.pos||Math.abs(parseFloat(m.time)-t)<0.6)))return;
+    L.marks.push({pos:o.pos,mark:o.mark,sure:'no',source:'auto',time:o.time});L.eucarried=false;s++;});
+  dirty=true;persist();build();select(sel>=0?sel:0);
+  say('MARKS from the notebook: close-ups on '+c+' lines ('+un+' unsure, shown orange) | shot-change marks inside lines: '+s+' | cuts found in the video: '+(r.cuts||0)+'. Your own labels are kept. Not saved yet: use Save to Drive.');}
 function applyLip(Lp){let k=0;Object.keys(Lp||{}).forEach(w=>{if(!(w in lip)){lip[w]=Lp[w];k++;}});if(k){dirty=true;persist();build();select(sel>=0?sel:0);}say('LIP SOUNDS from the notebook: '+k+' new words (your own edits are kept).');}
 function applyTranslation(T){let k=0;snap();
   (T||[]).forEach(o=>{const L=lines[(+o.n)-1];if(L&&!(L.eu||'').trim()&&o.basque){L.eu=String(o.basque).replace(/\s+/g,' ').trim();L.eudraft=L.eu;L.eucarried=false;k++;}});
@@ -870,7 +877,7 @@ async function jobRun(){
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
     const needLines=!lines.length,ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),need=ctx.filter(x=>!x.eu).map(x=>x.n);
     ctx.forEach(x=>{delete x.eu;});
-    const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(st0.lip?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]);
+    const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat((st0.marks||st0.cu)?['marks']:[]).concat(st0.lip?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]);
     const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'context',srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
@@ -886,7 +893,7 @@ async function jobRun(){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation);}break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation);}break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
