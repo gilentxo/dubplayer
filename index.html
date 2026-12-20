@@ -860,6 +860,7 @@ function applyAutoLines(L){
   sel=-1;dirty=true;build();select(0);persist();
   say('LINES from the notebook: '+lines.length+' lines | pause marks '+lines.reduce((a,l)=>a+l.marks.length,0)+' | speakers '+Array.from(new Set(lines.map(l=>l.who))).join(', ')+'. Open the Lines tab to read them. Not saved yet: use Save to Drive.');}
 function bkBody(n){const t=gdFolders().temp;if(!t){say('The temp folder is not chosen: this backup copy will sit next to the original. Choose it in Drive settings.');return {name:n};}return {name:n,parents:[t.id]};}
+const SEND_TRANSLATE=false; /* held back until the marks step exists and the user says go */
 let jobBusy=false;
 async function jobRun(){
   if(jobBusy){say('A job is already waiting for the notebook.');return;}
@@ -869,7 +870,7 @@ async function jobRun(){
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
     const needLines=!lines.length,ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),need=ctx.filter(x=>!x.eu).map(x=>x.n);
     ctx.forEach(x=>{delete x.eu;});
-    const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(st0.lip?['lipsounds']:[]).concat((st0.tr&&(need.length||needLines))?['translate']:[]);
+    const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(st0.lip?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]);
     const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'context',srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
