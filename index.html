@@ -62,7 +62,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 
 
 
-<button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button><button id="cpopen">Create project</button><button id="fauto" style="display:none">Fully automatic</button><button class="alt" id="colabbtn" style="display:none">Open Colab</button>
+<button class="alt" id="restore">Restore last session</button><label class="btn">2. Pick the project (.json)<input id="fprj" type="file" accept=".json,.txt"></label><button id="saveprj">Save project</button><button id="cpopen">Create project</button><button id="fauto" style="display:none">Fully automatic</button><button class="alt" id="colabbtn" style="display:none">Open Colab</button><button class="alt" id="nbcheck" style="display:none">Check notebook</button>
 </div>
 <div class="row" id="gdrow"><button id="gdopen">Open from Drive</button><button class="alt" id="gdsave">Save project to Drive</button><details id="gdset" style="font-size:14px"><summary>Drive settings</summary><div class="row"><input id="gdcid" placeholder="OAuth client ID" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdkey" type="password" placeholder="API key" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><input id="gdapp" placeholder="Project number" style="font-size:14px;padding:8px;width:150px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gdsaveset">Save settings</button></div><div style="font-size:12px;color:var(--mut)">Kept only in this browser, never in a project file.</div><div class="row"><button class="alt" id="gdfb">Choose basque-dubbing folder</button><button class="alt" id="gdfp">Choose projects folder</button></div><div id="gdfinfo" style="font-size:12px;color:var(--mut)"></div></details></div>
 <div id="top">
@@ -71,7 +71,7 @@ video{width:100%;max-height:42vh;background:#000;display:block}
 <div class="row"><button id="bpp">Play</button><button class="alt" id="bstop">Stop</button><button class="alt" id="bmute">Sound on</button><button class="alt" id="bfull">Full screen</button><button class="alt" id="undo">Undo</button></div>
 <div class="row"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><label><input type="checkbox" id="pin"> Fix the bar</label></div>
 <div class="row"><span id="time">Time: 0.00 s</span> <select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards: English + Basque</option><option value="en">Cards: English only</option><option value="eu">Cards: Basque only</option></select></div>
-<div id="rail"></div>
+<div id="nbstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="rail"></div>
 <div id="tabs" class="row"><button id="t_lines">Lines</button><button id="t_marks" class="alt">Marks</button><button id="t_cu" class="alt">Close-ups</button><button id="t_lip" class="alt">Lip sounds</button><button id="t_tr" class="alt">Translation</button><button id="t_rec" class="alt">Dubbing</button></div>
 </div>
 <div class="row" id="lineTb" data-tab="lines"><label class="btn">Pick lines<input id="fl" type="file" accept=".csv,.srt,.txt"></label><button id="add">+Line</button><button id="save">Lines CSV</button><button class="alt" id="show">CSV text</button></div>
@@ -595,7 +595,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 19-Dec job 25');
+say('page version: 19-Dec prepare 26');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -760,7 +760,7 @@ $('cpvdr').onclick=async()=>{try{const docs=await gdPick(false);if(!docs.length)
   if(!(/\.(mp4|m4v|mov|webm|mkv)$/i.test(d.name||'')||/^video\//.test(d.mimeType||''))){say('Drive: "'+(d.name||'?')+'" is not a video.');return;}
   const f=await gdFetchDoc(d);cpSize=f.size;gdFeed($('fv'),f);gdVideo={id:d.id,name:d.name};$('cpvi').textContent=d.name+' | loading ...';}catch(e){gdErr(e);}};
 v.addEventListener('loadedmetadata',()=>{$('cpvi').textContent=vname+' | '+(cpSize/1e6).toFixed(1)+' MB | '+v.duration.toFixed(1)+' s | '+v.videoWidth+'x'+v.videoHeight+((gdVideo&&gdVideo.id)?' | from Drive':' | from this device');});
-function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none';$('colabbtn').style.display=meta?'':'none';
+function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none';$('colabbtn').style.display=meta?'':'none';$('nbcheck').style.display=meta?'':'none';
   if(meta){say('project: "'+meta.name+'" | '+(meta.mode==='auto'?'AUTOMATIC':'MANUAL')+' | '+meta.srcLang+' to '+meta.tgtLang+(meta.title?' | '+meta.title:''));
     const vn=meta.video&&meta.video.name;if(vn&&vname!==vn&&!(gdVideo&&gdVideo.id))say('This project uses the video "'+vn+'". Pick it with button 1: a page cannot reopen a file from your device by itself (a video chosen from Drive is loaded automatically).');}
   stat();}
@@ -796,29 +796,54 @@ $('colabbtn').onclick=async()=>{if(!meta)return;
   try{say('Choose the Colab notebook (.ipynb) in Drive: it is in the basque-dubbing folder.');const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
     const d=docs[0];if(!/\.ipynb$/i.test(d.name||'')){say('Drive: "'+(d.name||'?')+'" is not a notebook (.ipynb).');return;}
     meta.notebook={id:d.id,name:d.name};dirty=true;stat();say('Notebook linked: '+d.name+'. Save the project, then tap Open Colab again.');}catch(e){gdErr(e);}};
+const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Portuguese:'pt'};
+let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown';
+function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad?'var(--bad)':'var(--mut)';}
+function nbSet(st,text,bad){const old=nbState;nbState=st;
+  if(st==='stopped'&&old!=='stopped')say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (the session probably went idle), then press Fully automatic again.');
+  if(st==='running'&&old==='stopped')say('The Colab notebook is answering again.');
+  nbShow(text,bad);}
+async function nbPoll(){
+  if(!meta||!meta.job||!meta.job.beat)return;
+  try{const r=JSON.parse(await (await gdGet(meta.job.beat)).text());
+    if(nbN===null){nbN=r.n;nbAt=Date.now();}else if(r.n!==nbN){nbN=r.n;nbAt=Date.now();nbChanged=true;}
+    const age=(Date.now()-nbAt)/1000;
+    if(nbChanged&&age<45)nbSet('running','Colab notebook: running'+(r.state?' ('+r.state+(r.step?': '+r.step:'')+')':''),false);
+    else if(!nbChanged&&age<45)nbSet('checking','Colab notebook: checking ...',false);
+    else nbSet('stopped','Colab notebook: NOT ANSWERING. Tap Open Colab and run the listener cell.',true);
+  }catch(e){nbShow('Colab notebook: cannot check ('+String(e.message||e).slice(0,60)+'). Tap Check notebook.',true);}}
+function nbStart(){nbN=null;nbChanged=false;nbState='unknown';if(nbTimer)clearInterval(nbTimer);nbPoll();nbTimer=setInterval(nbPoll,10000);}
+async function nbEnsure(){const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return false;}
+  await gdReady();await gdToken();const J=meta.job=meta.job||{};
+  if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_beat.json (save the project to keep it).');}
+  return true;}
+$('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
 let jobBusy=false;
 async function jobRun(){
   if(jobBusy){say('A job is already waiting for the notebook.');return;}
   if(!meta||meta.mode!=='auto'){say('Create an Automatic project first.');return;}
   const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return;}
   jobBusy=true;
-  try{await gdReady();await gdToken();
-    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'hello',project:meta.name,video:{name:vname},steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
-    const J=meta.job||{};
+  try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'prepare',project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_result.json');
     await upd('job',jt,meta.name+'_job.json');
-    meta.job=J;dirty=true;stat();
-    say('Job '+jid+' written to the folder "'+pf.name+'". Waiting for the notebook ...');
-    const t0=Date.now();let lastSay=0;
+    dirty=true;stat();nbStart();
+    say('Job '+jid+' (prepare: voices and words) written to the folder "'+pf.name+'". Waiting for the notebook ...');
+    const t0=Date.now();let lastSay=0,lastK='';
     for(;;){
       await new Promise(z=>setTimeout(z,4000));
       let txt;try{txt=await (await gdGet(J.result)).text();}catch(e){say('The page cannot read the result file any more ('+e.message+'). If this is a 404, the notebook replaced the file instead of updating it: tell Claude.');break;}
       let r=null;try{r=JSON.parse(txt);}catch(e){}
-      if(r&&r.job_id===jid&&r.status!=='waiting'){say('NOTEBOOK ANSWERED: '+txt);break;}
       const sec=Math.round((Date.now()-t0)/1000);
-      if(sec-lastSay>=30){lastSay=sec;say('still waiting ('+sec+' s). Is the notebook cell running? Tap "Open Colab" and run the listener cell.');}
-      if(sec>900){say('No answer after 15 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again.');break;}
+      if(r&&r.job_id===jid){
+        if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
+        else if(r.status!=='waiting'){say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+txt);break;}
+      }
+      if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
+      if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
     }
   }catch(e){gdErr(e);}
   jobBusy=false;}
