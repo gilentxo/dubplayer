@@ -595,7 +595,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 19-Dec prepare 26');
+say('page version: 19-Dec prepare 27');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -798,7 +798,7 @@ $('colabbtn').onclick=async()=>{if(!meta)return;
     meta.notebook={id:d.id,name:d.name};dirty=true;stat();say('Notebook linked: '+d.name+'. Save the project, then tap Open Colab again.');}catch(e){gdErr(e);}};
 const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Portuguese:'pt'};
 let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown';
-function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad?'var(--bad)':'var(--mut)';}
+function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad==='ok'?'#2e9e4f':(bad==='wait'?'#d98200':(bad?'var(--bad)':'var(--mut)'));e.style.fontWeight='bold';}
 function nbSet(st,text,bad){const old=nbState;nbState=st;
   if(st==='stopped'&&old!=='stopped')say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (the session probably went idle), then press Fully automatic again.');
   if(st==='running'&&old==='stopped')say('The Colab notebook is answering again.');
@@ -806,10 +806,11 @@ function nbSet(st,text,bad){const old=nbState;nbState=st;
 async function nbPoll(){
   if(!meta||!meta.job||!meta.job.beat)return;
   try{const r=JSON.parse(await (await gdGet(meta.job.beat)).text());
+    if(r.state==='stopped'){nbSet('stopped','Colab notebook: STOPPED (finished or timed out). Run the listener cell to start it again.',true);return;}
     if(nbN===null){nbN=r.n;nbAt=Date.now();}else if(r.n!==nbN){nbN=r.n;nbAt=Date.now();nbChanged=true;}
     const age=(Date.now()-nbAt)/1000;
-    if(nbChanged&&age<45)nbSet('running','Colab notebook: running'+(r.state?' ('+r.state+(r.step?': '+r.step:'')+')':''),false);
-    else if(!nbChanged&&age<45)nbSet('checking','Colab notebook: checking ...',false);
+    if(nbChanged&&age<45)nbSet('running','Colab notebook: RUNNING'+(r.state?' ('+r.state+(r.step?': '+r.step:'')+')':''),'ok');
+    else if(!nbChanged&&age<45)nbSet('checking','Colab notebook: checking ...','wait');
     else nbSet('stopped','Colab notebook: NOT ANSWERING. Tap Open Colab and run the listener cell.',true);
   }catch(e){nbShow('Colab notebook: cannot check ('+String(e.message||e).slice(0,60)+'). Tap Check notebook.',true);}}
 function nbStart(){nbN=null;nbChanged=false;nbState='unknown';if(nbTimer)clearInterval(nbTimer);nbPoll();nbTimer=setInterval(nbPoll,10000);}
