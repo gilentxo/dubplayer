@@ -1,7 +1,7 @@
-# listener.py (version N7): jobs from the page, heartbeat, prepare.
+# listener.py (version N8): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N7 marks'
+VERSION = 'N8 compare'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -728,10 +728,9 @@ def context_of(l):
         bits.append('ends: ' + b)
     return '; '.join(bits) or '-'
 
-def run_translate(job, rp, t_all, made):
+def translate_variant(job, rp, t_all, made, variant):
     import hashlib
     proj = job['project']
-    variant = job.get('prompt') or 'plain'
     pid = 'translate.%s.v1' % (
         'context' if variant == 'context'
         else 'plain')
@@ -824,7 +823,73 @@ def run_translate(job, rp, t_all, made):
             print('   context:', x['ctx'])
         print('   EU: %s' % (r['basque'] or '(none)'))
     return {'translation': res, 'tr_model': mdl,
-            'tr_missing': miss, 'tr_prompt': pid}
+            'tr_missing': miss, 'tr_prompt': pid,
+            'src': src}
+
+def edge_basque(text, first):
+    import unicodedata
+    ls = [c for c in unicodedata.normalize(
+        'NFD', str(text).lower()) if c.isalpha()]
+    if not ls:
+        return ''
+    c = ls[0] if first else ls[-1]
+    if c in 'pbm':
+        return 'lips closing'
+    if c in 'fv':
+        return 'teeth on lip'
+    if c == 'o':
+        return 'open O'
+    return ''
+
+def run_translate(job, rp, t_all, made):
+    pv = job.get('prompt') or 'plain'
+    variants = (['context', 'plain'] if pv == 'both'
+                else [pv])
+    outs = {}
+    for v in variants:
+        outs[v] = translate_variant(
+            job, rp, t_all, made, v)
+    main = dict(outs[variants[0]])
+    src = main.pop('src')
+    if len(variants) > 1:
+        alt = dict(outs['plain'])
+        alt.pop('src')
+        main['translation_alt'] = alt['translation']
+        main['tr_prompt_alt'] = alt['tr_prompt']
+        cmp_ = {}
+        for v in variants:
+            by = {r['n']: r['basque']
+                  for r in outs[v]['translation']}
+            ok = tot = eh = et = 0
+            ratio = []
+            for x in src:
+                eu = by.get(x['n'], '')
+                bud = max(5, int(round(
+                    14.3 * x['slot'])))
+                if not eu:
+                    continue
+                tot += 1
+                ok += len(eu) <= bud
+                ratio.append(len(eu) / bud)
+                for first in (True, False):
+                    e = edge_sound(x['text'], first)
+                    if e:
+                        et += 1
+                        eh += (edge_basque(
+                            eu, first) == e)
+            cmp_[v] = {
+                'lines': tot,
+                'within_budget': ok,
+                'mean_length_vs_budget': round(
+                    sum(ratio) / max(1, len(ratio)),
+                    2),
+                'mouth_edges_matched': '%d of %d'
+                % (eh, et)}
+        main['tr_compare'] = cmp_
+        print('====== COMPARISON (measured) ======')
+        for v, c in cmp_.items():
+            print(v, c)
+    return main
 
 def handle(job, rp):
     act = job.get('action')
@@ -949,7 +1014,7 @@ def listen():
             except Exception:
                 pass
     print('stopped. Run the launcher cell again to listen.')
-    print('END OF BLOCK N7')
+    print('END OF BLOCK N8')
     if UNASSIGN:
         print('Releasing the Colab machine now, so',
               'nothing keeps running or costing.')
