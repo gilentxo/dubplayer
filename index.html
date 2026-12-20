@@ -595,7 +595,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 19-Dec prepare 27');
+say('page version: 19-Dec lines 28');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -800,13 +800,13 @@ const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Port
 let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown';
 function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad==='ok'?'#2e9e4f':(bad==='wait'?'#d98200':(bad?'var(--bad)':'var(--mut)'));e.style.fontWeight='bold';}
 function nbSet(st,text,bad){const old=nbState;nbState=st;
-  if(st==='stopped'&&old!=='stopped')say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (the session probably went idle), then press Fully automatic again.');
+  if(st==='stopped'&&old!=='stopped')say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (it finished, timed out or went idle), then press Fully automatic again.');
   if(st==='running'&&old==='stopped')say('The Colab notebook is answering again.');
   nbShow(text,bad);}
 async function nbPoll(){
   if(!meta||!meta.job||!meta.job.beat)return;
   try{const r=JSON.parse(await (await gdGet(meta.job.beat)).text());
-    if(r.state==='stopped'){nbSet('stopped','Colab notebook: STOPPED (finished or timed out). Run the listener cell to start it again.',true);return;}
+    if(r.state==='stopped'){nbSet('stopped','Colab notebook: STOPPED (finished or timed out). Run the launcher cell to start it again.',true);return;}
     if(nbN===null){nbN=r.n;nbAt=Date.now();}else if(r.n!==nbN){nbN=r.n;nbAt=Date.now();nbChanged=true;}
     const age=(Date.now()-nbAt)/1000;
     if(nbChanged&&age<45)nbSet('running','Colab notebook: RUNNING'+(r.state?' ('+r.state+(r.step?': '+r.step:'')+')':''),'ok');
@@ -819,6 +819,13 @@ async function nbEnsure(){const pf=gdFolders().proj;if(!pf){say('Choose the proj
   if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
+function applyAutoLines(L){
+  if(!Array.isArray(L)||!L.length){say('The notebook made no lines.');return;}
+  if(lines.some(l=>(l.eu||'').trim())){say('Your project already has Basque text: the automatic lines were NOT applied. Yours are kept.');return;}
+  snap();
+  lines=L.map(l=>({start:+l.start,end:+l.end,who:l.who||'',gen:l.gen||'',text:l.text||'',marks:l.marks||[],eu:'',eumarks:[],eucarried:false})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
+  sel=-1;dirty=true;build();select(0);persist();
+  say('LINES from the notebook: '+lines.length+' lines | pause marks '+lines.reduce((a,l)=>a+l.marks.length,0)+' | speakers '+Array.from(new Set(lines.map(l=>l.who))).join(', ')+'. Open the Lines tab to read them. Not saved yet: use Save to Drive.');}
 let jobBusy=false;
 async function jobRun(){
   if(jobBusy){say('A job is already waiting for the notebook.');return;}
@@ -826,13 +833,13 @@ async function jobRun(){
   const pf=gdFolders().proj;if(!pf){say('Choose the projects folder in Drive settings first: the notebook looks there.');return;}
   jobBusy=true;
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
-    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'prepare',project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:['prepare'].concat((meta.steps&&meta.steps.lines)?['lines']:[]),srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_result.json');
     await upd('job',jt,meta.name+'_job.json');
     dirty=true;stat();nbStart();
-    say('Job '+jid+' (prepare: voices and words) written to the folder "'+pf.name+'". Waiting for the notebook ...');
+    say('Job '+jid+' (voices, words and lines) written to the folder "'+pf.name+'". Waiting for the notebook ...');
     const t0=Date.now();let lastSay=0,lastK='';
     for(;;){
       await new Promise(z=>setTimeout(z,4000));
@@ -841,7 +848,7 @@ async function jobRun(){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+txt);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'&&r.lines)applyAutoLines(r.lines);break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
