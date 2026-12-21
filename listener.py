@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N15 key once'
+VERSION = 'N17 daily quota'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1081,16 +1081,19 @@ def tts(text, voice, path):
                         w.writeframes(base64.b64decode(d))
                     print('   made by', mdl)
                     return ''
-                last = '%d %s' % (r.status_code, r.text[:200])
+                last = '%d %s' % (r.status_code, r.text[:900])
+                # only a used-up DAILY quota changes the model
+                if r.status_code == 429 and 'PerDay' in r.text:
+                    SPENT.add(mdl)
+                    print('   daily quota used up:', mdl, last[:900])
+                    break
             except Exception as e:
                 last = type(e).__name__
-            print('   voice attempt failed:', last[:120])
+            print('   voice attempt failed:', last[:900])
             if k < 2:
                 time.sleep(65 if last.startswith('429') else 30)
-            if last.startswith('429') and k >= 1:
-                SPENT.add(mdl)
-                print('   limit reached:', mdl)
-                break
+        if mdl not in SPENT:
+            return last   # other errors never change model
     return last
 
 def run_voices(job, rp, t_all, translated):
@@ -1137,7 +1140,7 @@ def run_voices(job, rp, t_all, translated):
             print('voices stopped:', err)
             print('lines still without voice:', missing)
             return {'voices_missing': missing,
-                    'voices_why': err[:200]}
+                    'voices_why': err[:900]}
 
     def pcm(path, rate, ch, filt='anull'):
         raw = subprocess.run(
