@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N18 clean voices'
+VERSION = 'N20 timing'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1115,6 +1115,48 @@ def clean_wav(path):
             return
         p += 8 + n + (n & 1)
 
+def quiet_point(a, sr, want):
+    # middle of the silence in the voice nearest to `want`
+    import numpy as np
+    w = sr // 100
+    q = [np.sqrt(np.mean(a[i:i + w] ** 2)) < 0.01
+         for i in range(0, len(a) - w, w)]
+    runs, s = [], None
+    for i, v in enumerate(q + [False]):
+        if v and s is None:
+            s = i
+        if not v and s is not None:
+            if i - s >= 8 and s > 5 and i < len(q) - 5:
+                runs.append((s + i) // 2 * w)
+            s = None
+    return min(runs, key=lambda c: abs(c - want)) \
+        if runs else None
+
+def softest(a, sr, want):
+    import numpy as np
+    w = sr // 50
+    lo = max(w, int(want) - sr // 3)
+    hi = min(len(a) - w, int(want) + sr // 3)
+    c = range(lo, hi, w // 2)
+    return min(c, key=lambda i: float(
+        np.mean(a[i - w // 2:i + w // 2] ** 2))) if c else None
+
+def faster(a, sr, f):
+    import subprocess
+    import numpy as np
+    chain = []
+    while f > 2:
+        chain.append('atempo=2.0')
+        f /= 2
+    chain.append('atempo=%.3f' % f)
+    io = ['-f', 'f32le', '-ar', str(sr), '-ac', '1']
+    raw = subprocess.run(
+        ['ffmpeg', '-v', 'error', *io, '-i', '-',
+         '-af', ','.join(chain), *io, '-'],
+        input=a.tobytes(), capture_output=True,
+        check=True).stdout
+    return np.frombuffer(raw, np.float32).reshape(-1, 1)
+
 def run_voices(job, rp, t_all, translated):
     import hashlib, subprocess
     import numpy as np
@@ -1178,17 +1220,33 @@ def run_voices(job, rp, t_all, translated):
 
     def loud(t):
         f = orig[int(t * SR):int(t * SR) + W]
-        return len(f) and float(np.sqrt(np.mean(f * f))) > 0.01
+        if not len(f) or np.sqrt(np.mean(f * f)) <= 0.015:
+            return False
+        g = orig[int(t * SR):int(t * SR) + 6 * W]
+        return float(np.sqrt(np.mean(g * g))) > 0.015
+
+    def gaps(a, b):
+        out, q = [], None
+        t = a
+        while t < b:
+            if loud(t):
+                if q is not None and t - q >= 0.3:
+                    out.append(t)
+                q = None
+            elif q is None:
+                q = t
+            t += 0.02
+        return out
 
     moved = []
     for x in L:
         clean_wav(x['wav'])
         # never start before the original speaker does
         t = x['start']
-        while t < x['start'] + 1.5 and t < x['end'] \
+        while t < x['start'] + 3 and t < x['end'] \
                 and not loud(t):
             t += 0.02
-        if x['start'] + 0.1 < t < min(x['start'] + 1.5,
+        if x['start'] + 0.04 < t < min(x['start'] + 3,
                                       x['end']):
             moved.append('line %d +%.2f s' % (
                 x['n'], t - x['start']))
@@ -1196,31 +1254,55 @@ def run_voices(job, rp, t_all, translated):
     print('start moved later:', moved or 'none')
     fast = []
     for i, x in enumerate(L):
-        a = pcm(x['wav'], SR, 1, trim)
+        whole = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1]['start'] if i + 1 < len(L)
                else len(mix) / SR)
-        room = max(nxt - x['start'],
-                   x['end'] - x['start'], 0.3)
-        f = len(a) / SR / room
-        if f > 1.01:
-            chain, r = [], f
-            while r > 2:
-                chain.append('atempo=2.0')
-                r /= 2
-            chain.append('atempo=%.3f' % r)
-            a = pcm(x['wav'], SR, 1,
-                    trim + ',' + ','.join(chain))
-        if f > 1.25:
-            fast.append('line %d x%.2f' % (x['n'], f))
-        p = int(x['start'] * SR)
-        n = max(0, min(len(a), len(mix) - p))
-        a = a[:n].copy()
-        k = min(n // 2, SR // 100)
-        if k:
-            ramp = np.linspace(0, 1, k)[:, None]
-            a[:k] *= ramp
-            a[-k:] *= ramp[::-1]
-        mix[p:p + n] += a * 0.9
+        stop = max(nxt, x['end'])
+        parts, t0, c0 = [], x['start'], 0
+        words = max(1, len(x['text'].split()))
+        for m in x.get('marks') or []:
+            if m.get('mark') not in ('<', '/', '//'):
+                continue
+            try:
+                tm, pos = float(m['time']), int(m['pos'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            want = max(0, pos / words * len(whole) - c0)
+            c = quiet_point(whole[c0:], SR, want)
+            back = gaps(t0 + 0.1, stop)
+            if back:
+                tm = min(back, key=lambda g: abs(g - tm))
+            if c is None and len(whole) - c0 > SR // 2:
+                c = softest(whole[c0:], SR, want)
+            if not (t0 < tm < stop) or c is None:
+                print('pause NOT applied: line', x['n'])
+                continue
+            parts.append((t0, tm, whole[c0:c0 + c]))
+            print('pause kept: line %d, resumes %.2f s'
+                  % (x['n'], tm))
+            t0, c0 = tm, c0 + c
+        parts.append((t0, stop, whole[c0:]))
+        for t0, t1, a in parts:
+            f = len(a) / SR / max(t1 - t0, 0.3)
+            own = len(a) / SR / max(x['end'] - x['start'], 0.3)
+            if (len(parts) == 1 and own < 0.8
+                    and (1 - own) * (x['end'] - x['start']) > 0.6):
+                a = faster(a, SR, max(own, 0.85))
+                print('slowed: line %d x%.2f'
+                      % (x['n'], max(own, 0.85)))
+            if f > 1.01:
+                a = faster(a, SR, f)
+            if f > 1.25:
+                fast.append('line %d x%.2f' % (x['n'], f))
+            p = int(t0 * SR)
+            n = max(0, min(len(a), len(mix) - p))
+            a = a[:n].copy()
+            k = min(n // 2, SR // 100)
+            if k:
+                ramp = np.linspace(0, 1, k)[:, None]
+                a[:k] *= ramp
+                a[-k:] *= ramp[::-1]
+            mix[p:p + n] += a * 0.9
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
     subprocess.run(
