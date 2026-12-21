@@ -1,7 +1,7 @@
-# listener.py (version N8): jobs from the page, heartbeat, prepare.
+# listener.py (version N9): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N8b compare'
+VERSION = 'N9 natural'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -255,6 +255,31 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
+PROMPTS['translate.natural.v1'] = (
+ 'Translate these English film dialogue '
+ 'sentences into natural spoken Basque for '
+ 'dubbing. {VIDEO}The sentences are consecutive '
+ 'lines of one video: use the neighbouring '
+ 'lines to understand what words like "it" or '
+ '"that" refer to. Columns: n | speaker | guide '
+ 'characters | seconds | context | English. '
+ 'Rules: 1) Natural, correct spoken Basque '
+ 'comes first. 2) Every line must be a complete '
+ 'sentence with its verb and must keep all the '
+ 'meaning. 3) The guide characters (about 14 per '
+ 'second) are only a guide: stay near it when '
+ 'the natural Basque allows, but go over it '
+ 'rather than lose the verb or the meaning. '
+ '4) The context is advice only: "pause after '
+ 'word K" means the actor stops for a moment '
+ 'after the K-th English word, so keep a '
+ 'natural break near that place; "starts" and '
+ '"ends" tell what the actor\'s mouth does on '
+ 'the first and last sound (lips closing = p b '
+ 'm, teeth on lip = f v, open O): when it is '
+ 'natural, use a similar mouth movement. Plain '
+ 'text with punctuation. Answer ONLY with a JSON '
+ 'list of objects with the keys n and basque.\n')
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -733,8 +758,9 @@ def translate_variant(job, rp, t_all, made, variant):
     import hashlib
     proj = job['project']
     pid = 'translate.%s.v1' % (
-        'context' if variant == 'context'
-        else 'plain')
+        variant if variant in (
+            'context', 'natural') else 'plain')
+    ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
     if not ctx and made:
@@ -757,7 +783,7 @@ def translate_variant(job, rp, t_all, made, variant):
                           - float(l['start']), 2),
             'text': l['text'],
             'ctx': context_of(l)
-            if pid.endswith('context.v1') else ''})
+            if ctxfmt else ''})
     cf = P + proj + '_translation.json'
     cache = read_json(cf) or {}
 
@@ -786,7 +812,7 @@ def translate_variant(job, rp, t_all, made, variant):
             'run': RUN_ID, 'step': 'translate',
             'message': msg,
             'elapsed_s': round(time.time() - t_all)})
-        if pid.endswith('context.v1'):
+        if ctxfmt:
             rows = '\n'.join(
                 '%d | %s | %d | %.1f | %s | %s' % (
                     x['n'], x['who'],
@@ -802,7 +828,15 @@ def translate_variant(job, rp, t_all, made, variant):
                         14.3 * x['slot']))),
                     x['text'])
                 for x in chunk)
-        ans, mdl = gem_json(PROMPTS[pid] + rows, None)
+        head = PROMPTS[pid]
+        if '{VIDEO}' in head:
+            vt = str(job.get('title') or '').strip()
+            vg = str(job.get('genre') or '').strip()
+            vid = ('The video: ' + vt
+                   + (' (' + vg + ')' if vg else '')
+                   + '. ') if vt else ''
+            head = head.replace('{VIDEO}', vid)
+        ans, mdl = gem_json(head + rows, None)
         by = {x['n']: x for x in chunk}
         for o in ans:
             try:
@@ -857,8 +891,10 @@ def run_translate(job, rp, t_all, made):
         alt.pop('src')
         main['translation_alt'] = alt['translation']
         main['tr_prompt_alt'] = alt['tr_prompt']
+    if True:
         cmp_ = {}
         for v in variants:
+            over = []
             by = {r['n']: r['basque']
                   for r in outs[v]['translation']}
             ok = tot = eh = et = 0
@@ -871,6 +907,8 @@ def run_translate(job, rp, t_all, made):
                     continue
                 tot += 1
                 ok += len(eu) <= bud
+                if len(eu) > bud:
+                    over.append(x['n'])
                 ratio.append(len(eu) / bud)
                 for first in (True, False):
                     e = edge_sound(x['text'], first)
@@ -885,7 +923,8 @@ def run_translate(job, rp, t_all, made):
                     sum(ratio) / max(1, len(ratio)),
                     2),
                 'mouth_edges_matched': '%d of %d'
-                % (eh, et)}
+                % (eh, et),
+                'over_budget_lines': over}
         main['tr_compare'] = cmp_
         print('====== COMPARISON (measured) ======')
         for v, c in cmp_.items():
@@ -1015,7 +1054,7 @@ def listen():
             except Exception:
                 pass
     print('stopped. Run the launcher cell again to listen.')
-    print('END OF BLOCK N8')
+    print('END OF BLOCK N9')
     if UNASSIGN:
         print('Releasing the Colab machine now, so',
               'nothing keeps running or costing.')
