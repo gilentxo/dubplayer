@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N20 timing'
+VERSION = 'N21 um'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1260,7 +1260,16 @@ def run_voices(job, rp, t_all, translated):
         stop = max(nxt, x['end'])
         parts, t0, c0 = [], x['start'], 0
         words = max(1, len(x['text'].split()))
-        for m in x.get('marks') or []:
+        marks = list(x.get('marks') or [])
+        en = x['text'].split()
+        for k, word in enumerate(en):
+            # a hesitation keeps its own moment, no hand mark
+            if k and word.lower().strip('.,!?') in ('um', 'uh') \
+                    and not any(m.get('pos') == k for m in marks):
+                marks.append({'mark': '<', 'pos': k,
+                              'time': x['start'] + k / len(en)
+                              * (x['end'] - x['start'])})
+        for m in sorted(marks, key=lambda m: int(m.get('pos', 0))):
             if m.get('mark') not in ('<', '/', '//'):
                 continue
             try:
