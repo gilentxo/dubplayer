@@ -1110,8 +1110,8 @@ const MENUS={
  drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
  video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
  colab:[['Open Colab','',click('colabbtn')],['Check Notebook','',needProj(click('nbcheck'))]],
- run:[['Stop run','',()=>{logEl.scrollIntoView({behavior:'smooth'});jobStop();}],['Automatic','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='auto')setMode('auto');$('fauto').click();}],
-      ['Manual','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='manual')setMode('manual');say('Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).');}]],
+ run:[['Automatic','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='auto')setMode('auto');$('fauto').click();}],
+      ['Manual','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='manual')setMode('manual');say('Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).');}],['Stop run','',()=>{logEl.scrollIntoView({behavior:'smooth'});jobStop();}]],
  session:[['Restore Last Session','',click('restore')]],
  settings:[['Theme: automatic','',()=>setTheme('auto'),0,'th_auto'],['Theme: light','',()=>setTheme('light'),0,'th_light'],['Theme: dark','',()=>setTheme('dark'),0,'th_dark'],'-',['Hide task bar','',()=>setBar('hidden')]]
 };
