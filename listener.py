@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N21 um'
+VERSION = 'N22 limits'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1257,7 +1257,13 @@ def run_voices(job, rp, t_all, translated):
         whole = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1]['start'] if i + 1 < len(L)
                else len(mix) / SR)
-        stop = max(nxt, x['end'])
+        t, spoke = x['start'], x['end']
+        while t < nxt:
+            if loud(t):
+                spoke = t
+            t += 0.02
+        stop = max(x['start'] + 0.3,
+                   min(nxt - 0.15, max(spoke + 0.6, x['end'])))
         parts, t0, c0 = [], x['start'], 0
         words = max(1, len(x['text'].split()))
         marks = list(x.get('marks') or [])
@@ -1277,11 +1283,24 @@ def run_voices(job, rp, t_all, translated):
             except (KeyError, TypeError, ValueError):
                 continue
             want = max(0, pos / words * len(whole) - c0)
+            eu = x['eu'].split()
+            ends = [k + 1 for k, w in enumerate(eu[:-1])
+                    if w[-1] in ',.;:!?']
+            hes = en[pos].lower().strip('.,!?') in ('um', 'uh') \
+                if pos < len(en) else False
+            if ends and not hes:
+                k = min(ends, key=lambda k: abs(
+                    k / len(eu) - pos / words))
+                want = max(0, len(' '.join(eu[:k]))
+                           / len(x['eu']) * len(whole) - c0)
             c = quiet_point(whole[c0:], SR, want)
+            if ends and not hes and c is not None \
+                    and abs(c - want) > 0.4 * SR:
+                c = None
             back = gaps(t0 + 0.1, stop)
             if back:
                 tm = min(back, key=lambda g: abs(g - tm))
-            if c is None and len(whole) - c0 > SR // 2:
+            if c is None and hes and len(whole) - c0 > SR // 2:
                 c = softest(whole[c0:], SR, want)
             if not (t0 < tm < stop) or c is None:
                 print('pause NOT applied: line', x['n'])
