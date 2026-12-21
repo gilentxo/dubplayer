@@ -960,7 +960,7 @@ async function jobRun(){
     trRedo=redo;
     ctx.forEach(x=>{delete x.eu;});
     const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(((st0.marks||st0.cu)&&lines.some(l=>!l.cu))?['marks']:[]).concat((st0.lip&&!Object.keys(lip).length)?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]);
-    if(doList.indexOf('translate')>=0&&Date.now()-trArm>12000){trArm=Date.now();jobBusy=false;say('This run SENDS the English text of '+(need.length||'all the')+' lines to Google (one request per 40 lines; free tier: Google may use it and people may read it). To send, tap Run > Automatic again within 12 s.');return;}
+    if(doList.indexOf('translate')>=0&&Date.now()-trArm>600000){trArm=Date.now();jobBusy=false;say('This run SENDS the English text of '+(need.length||'all the')+' lines to Google (one request per 40 lines; free tier: Google may use it and people may read it). To send, tap Run > Automatic again within 10 minutes.');return;}
     trArm=0;
     const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'natural',title:(meta.title||''),genre:(meta.genre||''),srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
