@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N14 two voices'
+VERSION = 'N15 key once'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -285,6 +285,14 @@ PROMPT_STATUS = 'candidate: not yet chosen as final'
 API = ('https://generativelanguage.'
        'googleapis.com/v1beta/models/')
 
+KEY = {}
+
+def api_key():
+    if not KEY.get('v'):
+        from google.colab import userdata
+        KEY['v'] = userdata.get('GEMINI_API_KEY')
+    return KEY['v']
+
 def norm(w):
     return ''.join(c for c in w.lower()
                    if c.isalnum())
@@ -316,7 +324,7 @@ def gem_json(prompt, video_path, models=(
     import requests, base64
     try:
         from google.colab import userdata
-        key = userdata.get('GEMINI_API_KEY')
+        key = api_key()
     except Exception as e:
         raise RuntimeError(
             'no GEMINI_API_KEY in Colab Secrets '
@@ -1046,7 +1054,7 @@ def tts_models(key):
 def tts(text, voice, path):
     import requests, base64, wave
     from google.colab import userdata
-    key = userdata.get('GEMINI_API_KEY')
+    key = api_key()
     body = {'contents': [{'parts': [{'text': text}]}],
             'generationConfig': {
                 'responseModalities': ['AUDIO'],
@@ -1239,6 +1247,11 @@ def listen():
           'after the job, or after', IDLE_MIN,
           'minutes without a job). Press Fully',
           'automatic in the page now.')
+    try:
+        api_key()
+        print('Gemini key read')
+    except Exception as e:
+        print('Gemini key NOT read yet:', type(e).__name__)
     t0 = time.time()
     last = t0
     active = t0
