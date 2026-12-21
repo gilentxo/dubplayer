@@ -93,7 +93,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 <div class="row"><button id="bpp">Play</button><button class="alt" id="bstop">Stop</button><button class="alt" id="bmute">Sound on</button><button class="alt" id="bfull">Full screen</button><button class="alt" id="undo">Undo</button></div>
 <div class="row"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><label><input type="checkbox" id="pin"> Fix the bar</label></div>
 <div class="row"><span id="time">Time: 0.00 s</span> <select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards: English + Basque</option><option value="en">Cards: English only</option><option value="eu">Cards: Basque only</option></select></div>
-<div id="nbstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="rail"></div>
+<div id="nbstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="asstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="rail"></div>
 <div id="tabs" class="row"><button id="t_lines">Lines</button><button id="t_marks" class="alt">Marks</button><button id="t_cu" class="alt">Close-ups</button><button id="t_lip" class="alt">Lip sounds</button><button id="t_tr" class="alt">Translation</button><button id="t_rec" class="alt">Dubbing</button></div>
 </div>
 <div class="row" id="lineTb" data-tab="lines"><label class="btn">Pick lines<input id="fl" type="file" accept=".csv,.srt,.txt"></label><button id="add">+Line</button><button id="save">Lines CSV</button><button class="alt" id="show">CSV text</button></div>
@@ -158,7 +158,7 @@ function say(t){logEl.textContent+=t+'\n';const m=document.getElementById('cpmsg
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 if(window.claude&&claude.use){claude.use('downloads').then(d=>{downloads=d;say(d?'download capability: available':'download capability: not available here (the CSV text box will be used)');}).catch(()=>{});}
 function snap(){hist.push(JSON.stringify({L:lines,P:lip,Q:euLip}));if(hist.length>60)hist.shift();}
-function persist(){dirty=true;try{localStorage.setItem('dub_lines',JSON.stringify({vname,lname,lines}));}catch(e){}stat();}
+function persist(){dirty=true;window.editSeq=(window.editSeq||0)+1;if(typeof autoArm==='function')autoArm();try{localStorage.setItem('dub_lines',JSON.stringify({vname,lname,lines}));}catch(e){}stat();}
 function stat(){const pc=lines.filter(l=>l.cu&&l.cu.sure==='no'&&l.cu.src!=='you').length;$('status').textContent=(meta?meta.name+' ('+meta.mode+') | ':'')+lines.length+' lines'+(dirty?' | changed since loading: not yet downloaded':'')+(lines.some(l=>l.cu)?' | close-ups unsure and unchecked: '+pc:'');}
 let extra=[];
 function renderCu(){const l=lines[sel],ids={W:'cuW',M:'cuM',CU:'cuCU',N:'cuN','?':'cuQ'};
@@ -620,7 +620,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 21-Dec natural 38');
+say('page version: 21-Dec autosave 39');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -679,7 +679,7 @@ $('gdopen').onclick=async()=>{try{const docs=await gdPick(true);if(!docs.length)
     if(/\.(mp4|m4v|mov|webm|mkv)$/i.test(n)||/^video\//.test(d.mimeType||'')){const vf=await gdFetchDoc(d);gdFeed($('fv'),vf);gdVideo={id:d.id,name:n};gotVideo=true;}
     else if(/\.json$/i.test(n)){gdProj={id:d.id,name:n};
       if(/_\d{8}_\d{6}\.json$/i.test(n))say('Careful: "'+n+'" is a dated copy. Saving will overwrite THIS file, not your main project file.');
-      const pf=await gdFetchDoc(d);gdFeed($('fprj'),pf);
+      const pf=await gdFetchDoc(d);gdLast=await pf.text();gdFeed($('fprj'),pf);
       try{const j=JSON.parse((await pf.text()).replace(/^\uFEFF/,''));if(j&&j.video&&j.video.id)wantVideo={id:String(j.video.id),name:String(j.video.name||'video')};}catch(e){}}
     else say('Drive: '+n+' is not a video or a project file. For a translation use "Translation from Drive" in the Translation tab.');}
   if(wantVideo&&!gotVideo&&wantVideo.name!==vname)await gdAutoVideo(wantVideo);
@@ -706,7 +706,7 @@ $('gdsave').onclick=async()=>{if(!lines.length&&!meta){say('no lines to save');r
       say(pf?'Drive: created '+fnameP()+' in the folder "'+pf.name+'".':'Drive: created '+fnameP()+' at the top level of your My Drive. Choose the projects folder in Drive settings so new projects go there.');}
     const back=await (await gdGet(id)).text();
     say('Drive: saved '+lines.length+' lines | Basque on '+lines.filter(l=>(l.eu||'').trim()).length+' | into the file "'+(gdProj?gdProj.name:'?')+'". Read back equals what was sent: '+(back===text));
-    if(back===text){dirty=false;stat();}
+    if(back===text){dirty=false;gdLast=text;stat();asShow('Saved '+hhmm()+' (Save to Drive)','ok');}
   }catch(e){gdErr(e);}};
 
 /* ===== Machine translation (draft only) and drafts ===== */
@@ -897,7 +897,7 @@ async function jobRun(){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);}break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);autoSave('notebook job');}break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
@@ -905,6 +905,33 @@ async function jobRun(){
   }catch(e){gdErr(e);}
   jobBusy=false;}
 $('fauto').onclick=()=>{logEl.scrollIntoView({behavior:'smooth'});jobRun();};
+/* ===== Autosave (page 39) ===== */
+function hhmm(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+let gdLast=null,asTimer=null,asBusy=false,asHinted=false,AS_DELAY=120000;
+function asShow(t,col){const e=$('asstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=col==='ok'?'#2e9e4f':(col==='bad'?'var(--bad)':'var(--mut)');e.style.fontWeight=col?'bold':'normal';}
+function autoArm(){if(!gdProj||!gdProj.id)return;if(asTimer)clearTimeout(asTimer);asTimer=setTimeout(()=>autoSave('your changes'),AS_DELAY);}
+async function autoSave(why){
+  if(asBusy||!dirty||(!meta&&!lines.length))return;
+  if(!gdProj||!gdProj.id){if(!asHinted){asHinted=true;say('Autosave is waiting: save the project to Drive once (Save to Drive), then it saves by itself.');}return;}
+  if(!(gdTok&&Date.now()<gdExp-60000)){asShow('Autosave PAUSED: the Drive sign-in expired. Tap Save to Drive once to renew it.','bad');return;}
+  asBusy=true;const seq=window.editSeq||0;
+  try{trFlush();const text=projectJson(),tok=await gdToken();
+    const cur=await (await gdGet(gdProj.id)).text();
+    if(gdLast!==null&&cur!==gdLast){asShow('Autosave STOPPED: the project in Drive was changed elsewhere. Use Save to Drive (it keeps a backup).','bad');asBusy=false;return;}
+    const tf=gdFolders().temp;
+    if(tf){const ab=meta&&meta.autobackup;let made=false;
+      if(ab){try{await gdPatchText(ab,cur);made=true;}catch(e){}}
+      if(!made){try{const nid=await gdMultiCreate((meta?meta.name:'project')+'_project_autobackup.json',cur,tf.id);if(meta){meta.autobackup=nid;}}catch(e){say('Autosave: the rolling backup could not be made ('+e.message+'). Saving anyway.');}}}
+    else if(!asHinted){asHinted=true;say('Autosave: the temp folder is not chosen, so there is no rolling backup. Choose it in Drive settings.');}
+    const r2=await fetch(GU+'files/'+gdProj.id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:text});
+    if(!r2.ok)throw new Error('Drive '+r2.status);
+    const back=await (await gdGet(gdProj.id)).text();
+    if(back!==text)throw new Error('read-back differs');
+    gdLast=text;if((window.editSeq||0)===seq){dirty=false;}stat();
+    asShow('Autosaved '+hhmm()+' ('+why+')','ok');
+  }catch(e){asShow('Autosave FAILED ('+String(e.message||e).slice(0,60)+'). Use Save to Drive.','bad');}
+  asBusy=false;}
+window.addEventListener('beforeunload',e=>{if(dirty&&lines.length){e.preventDefault();e.returnValue='';}});
 if(!(window.claude&&claude.use)&&(location.protocol==='file:'||/^https?:$/.test(location.protocol))){downloads={save:({filename,data})=>new Promise((res,rej)=>{try{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},2000);res({status:'saved'});}catch(e){rej(e);}})};say('standalone mode: saves go to the browser download folder.');}
 say('where I run: protocol '+location.protocol+' | secure '+window.isSecureContext+' | claude object '+(window.claude?'yes':'no')+' | in a frame '+(window.top!==window));
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
