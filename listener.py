@@ -1,7 +1,7 @@
-# listener.py (version N9): jobs from the page, heartbeat, prepare.
+# listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N11 retry'
+VERSION = 'N12 proofread'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -310,7 +310,9 @@ def start_of(ws):
         s = e - 0.5
     return s
 
-def gem_json(prompt, video_path):
+def gem_json(prompt, video_path, models=(
+        'gemini-3.8-flash',
+        'gemini-3.5-flash-lite')):
     import requests, base64
     try:
         from google.colab import userdata
@@ -339,8 +341,7 @@ def gem_json(prompt, video_path):
                 'responseMimeType':
                 'application/json'}}
     last = ''
-    for mdl in ('gemini-3.8-flash',
-                'gemini-3.5-flash-lite'):
+    for mdl in models:
         r = None
         for k in range(3):
             try:
@@ -896,6 +897,78 @@ def edge_basque(text, first):
         return 'open O'
     return ''
 
+PROOF = (
+    'You proofread Basque dubbing lines against '
+    'the English. Columns: n | speaker | English '
+    '| Basque. Fix spelling, grammar, verb '
+    'person and tense, wrong meaning, repeated '
+    'or missing words and unnatural phrasing. '
+    'Use the neighbouring lines as context. '
+    'Every line must keep ALL the English '
+    'meaning; never shorten it. If a line is '
+    'already correct, return it unchanged. '
+    'Answer ONLY with a JSON list of objects, '
+    'one per line, with the keys n and basque.\n')
+
+def proofread(job, rp, t_all, src, res):
+    import hashlib
+    cf = P + job['project'] + '_translation.json'
+    cache = read_json(cf) or {}
+    eng = {x['n']: x for x in src}
+
+    def key(r):
+        return 'proof.' + hashlib.sha1((
+            eng[r['n']]['text'] + '|' + r['basque']
+        ).encode('utf-8')).hexdigest()[:12]
+
+    todo = [r for r in res
+            if r['basque'] and key(r) not in cache]
+    for a in range(0, len(todo), 8):
+        chunk = todo[a:a + 8]
+        msg = 'proofreading %d lines' % len(chunk)
+        print('proofread |', msg)
+        write_json(rp, {
+            'status': 'working',
+            'job_id': job['job_id'],
+            'run': RUN_ID, 'step': 'proofread',
+            'message': msg,
+            'elapsed_s': round(time.time() - t_all)})
+        rows = '\n'.join(
+            '%d | %s | %s | %s' % (
+                r['n'], eng[r['n']]['who'],
+                eng[r['n']]['text'], r['basque'])
+            for r in chunk)
+        try:
+            ans, _ = gem_json(
+                PROOF + rows, None,
+                ('gemini-3.8-flash',))
+            got = {int(o['n']): ' '.join(
+                str(o['basque']).split())
+                for o in ans}
+        except Exception as e:
+            print('proofread | not done:',
+                  str(e)[:200])
+            continue
+        for r in chunk:
+            if got.get(r['n']):
+                cache[key(r)] = got[r['n']]
+        write_json(cf, cache)
+    unchecked = []
+    print('====== PROOFREADING ======')
+    for r in res:
+        if not r['basque']:
+            continue
+        new = cache.get(key(r))
+        if new is None:
+            unchecked.append(r['n'])
+        elif new != r['basque']:
+            print('%d) was: %s' % (r['n'], r['basque']))
+            print('    now: %s' % new)
+            r['basque'] = new
+    print('NOT checked (run again later):',
+          unchecked or 'none')
+    return unchecked
+
 def run_translate(job, rp, t_all, made):
     pv = job.get('prompt') or 'plain'
     variants = (['context', 'plain'] if pv == 'both'
@@ -906,6 +979,8 @@ def run_translate(job, rp, t_all, made):
             job, rp, t_all, made, v)
     main = dict(outs[variants[0]])
     src = main.pop('src')
+    main['tr_unchecked'] = proofread(
+        job, rp, t_all, src, main['translation'])
     if len(variants) > 1:
         alt = dict(outs['plain'])
         alt.pop('src')
@@ -1074,7 +1149,7 @@ def listen():
             except Exception:
                 pass
     print('stopped. Run the launcher cell again to listen.')
-    print('END OF BLOCK N9')
+    print('END OF BLOCK ' + VERSION)
     if UNASSIGN:
         print('Releasing the Colab machine now, so',
               'nothing keeps running or costing.')
