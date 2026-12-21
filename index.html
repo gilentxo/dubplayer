@@ -549,12 +549,16 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     if(!d||!Array.isArray(d.lines)){say('ERROR: this is not a project file (it has no lines).');return;}
     lname=f.name;
     lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
-    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;if(d.video&&d.video.id)gdVideo={id:String(d.video.id),name:String(d.video.name||'')};hist=[];sel=-1;dirty=false;trRaw=null;
+    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
+    if(prjVideo)gdVideo=prjVideo;else if(gdVideo&&meta&&meta.video&&meta.video.name&&gdVideo.name!==meta.video.name)gdVideo=null;hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
     build();select(0);cpApply();
+    if(driveFeed===f.name)driveFeed='';else videoRecall();
     say('project loaded: '+lines.length+' lines | marks on '+lines.filter(l=>l.marks.length).length+' | close-ups '+lines.filter(l=>l.cu).length+' | Basque on '+lines.filter(l=>l.eu.trim()).length+' | Basque marks on '+lines.filter(l=>l.eumarks.length).length+' | lip-sound words '+Object.keys(lip).length);});});
 function fnameP(){if(meta&&meta.name)return meta.name+'_project.json';const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
-function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra,video:(gdVideo&&gdVideo.id)?gdVideo:undefined,meta:meta||undefined});}
+let prjVideo=null,driveFeed='';
+function videoRef(){if(gdVideo&&gdVideo.id)return gdVideo;return (prjVideo&&(!v.getAttribute('src')||vname===prjVideo.name))?prjVideo:undefined;}
+function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra,video:videoRef(),meta:meta||undefined});}
 $('saveprj').onclick=()=>{if(!lines.length&&!meta){say('no lines to save');return;}trFlush();persist();
   const c=projectJson();
   const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('project text shown below: copy all of it and save it as '+fnameP());};
@@ -655,7 +659,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 21-Dec autosave 40');
+say('page version: 21-Dec autosave 41');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -721,11 +725,12 @@ async function gdOpenDocs(docs){
       if(/_\d{8}_\d{6}\.json$/i.test(n))say('Careful: "'+n+'" is a dated copy. Saving will overwrite THIS file, not your main project file.');
       const pf=await gdFetchDoc(d),text=await pf.text();gdLast=text;
       try{project=JSON.parse(text.replace(/^\uFEFF/,''));}catch(e){}
-      gdFeed($('fprj'),pf);}
+      if(!gotVideo)driveFeed=pf.name;gdFeed($('fprj'),pf);
+      for(let i=0;i<100&&driveFeed;i++)await new Promise(r=>setTimeout(r,20));}
     else say('Drive: '+n+' is not a video or a project file. For a translation use "Translation from Drive" in the Translation tab.');}
   if(!project||gotVideo)return;
+  if(await videoRecall())return;
   const ref=(project.video&&project.video.id)?project.video:((project.meta&&project.meta.video)||{}),name=ref.name?String(ref.name):'';
-  if(v.getAttribute('src')&&(!name||name===vname))return;
   if(ref.id)await gdAutoVideo({id:String(ref.id),name:name||'video.mp4'});else await gdAskVideo(name);}
 $('gdopen').onclick=async()=>{try{const docs=await gdPick(true);if(!docs.length){say('Drive: nothing chosen.');return;}
   await gdOpenDocs(docs);}catch(e){gdErr(e);}};
@@ -834,8 +839,21 @@ $('cpvdr').onclick=async()=>{try{const docs=await gdPick(false);if(!docs.length)
 v.addEventListener('loadedmetadata',()=>{$('cpvi').textContent=vname+' | '+(cpSize/1e6).toFixed(1)+' MB | '+v.duration.toFixed(1)+' s | '+v.videoWidth+'x'+v.videoHeight+((gdVideo&&gdVideo.id)?' | from Drive':' | from this device');});
 function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none';$('colabbtn').style.display=meta?'':'none';$('nbcheck').style.display=meta?'':'none';
   if(meta){say('project: "'+meta.name+'" | '+(meta.mode==='auto'?'AUTOMATIC':'MANUAL')+' | '+meta.srcLang+' to '+meta.tgtLang+(meta.title?' | '+meta.title:''));
-    const vn=meta.video&&meta.video.name;if(vn&&vname!==vn&&!(gdVideo&&gdVideo.id))say('This project uses the video "'+vn+'". Pick it with button 1: a page cannot reopen a file from your device by itself (a video chosen from Drive is loaded automatically).');}
+    const vn=meta.video&&meta.video.name;if(vn&&vname!==vn&&!(gdVideo&&gdVideo.id))say('This project uses the video "'+vn+'". If it does not load by itself, pick it once with Video > Load Video: this browser then keeps a copy.');}
   stat();}
+/* browser copy of the last videos, so a project comes back with its video */
+const prjKey=()=>'pv|'+((meta&&meta.name)||lname);
+const idbGet=async k=>{if(!idb)await idbOpen();const r=(await idbAll(k)).filter(x=>x[0]===k)[0];return r?r[1]:null;};
+async function videoKeep(f){if(!idb)await idbOpen();if(!idb)return;await idbPut('vid|'+f.name,{blob:f,t:Date.now()});
+  if(lines.length||meta)await idbPut(prjKey(),f.name);
+  const old=(await idbAll('vid|')).sort((a,b)=>b[1].t-a[1].t).slice(3);old.forEach(x=>{try{idb.transaction('t','readwrite').objectStore('t').delete(x[0]);}catch(e){}});}
+$('fv').addEventListener('change',e=>{const f=e.target.files[0];if(f)videoKeep(f);});
+function wantedVideo(){return (prjVideo&&prjVideo.name)||(meta&&meta.video&&meta.video.name)||'';}
+async function videoRecall(){const name=wantedVideo()||await idbGet(prjKey());
+  if(v.getAttribute('src')&&(!name||name===vname)){await idbPut(prjKey(),vname);return true;}
+  if(!name)return false;const r=await idbGet('vid|'+name);if(!r)return false;
+  const link=(gdVideo&&gdVideo.name===name)?gdVideo:null;gdFeed($('fv'),new File([r.blob],name,{type:r.blob.type||'video/mp4'}));gdVideo=link;
+  say('video loaded from the copy kept in this browser: '+name);return true;}
 $('cpcreate').onclick=async()=>{
   const name=$('cpname').value.trim().replace(/[^A-Za-z0-9_-]+/g,'_');
   if(!name){say('Give the project a name (letters, numbers, - and _).');return;}
@@ -844,7 +862,7 @@ $('cpcreate').onclick=async()=>{
   cpArm=0;
   const steps={};document.querySelectorAll('#cpsteps input').forEach(c=>{steps[c.dataset.step]=c.checked;});
   const mode=$('cpmode').value;if(mode==='auto')CPSTEPS.forEach(x=>{steps[x[0]]=true;});
-  lines=[];lip={};euLip={};extra=[];hist=[];sel=-1;trRaw=null;gdProj=null;lname='';
+  lines=[];lip={};euLip={};extra=[];hist=[];sel=-1;trRaw=null;gdProj=null;prjVideo=null;lname='';
   meta={format:1,name:name,srcLang:$('cpsrc').value,tgtLang:$('cptgt').value,title:$('cptitle').value.trim(),genre:$('cpgenre').value,mode:mode,steps:steps,created:new Date().toISOString(),
     video:{name:vname,size:cpSize,dur:isFinite(v.duration)?+v.duration.toFixed(2):null,w:v.videoWidth,h:v.videoHeight},
     srt:cpF.srt?(cpRef.srt||{name:cpF.srt.name}):null,translation:cpF.tr?(cpRef.tr||{name:cpF.tr.name}):null};
