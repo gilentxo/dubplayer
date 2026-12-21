@@ -118,7 +118,7 @@ b.pm.live{background:#ffd400;color:#000!important;border-radius:3px;box-shadow:0
 <video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
 <input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
 <div id="ctrl"><div class="row" id="rowA"><button id="bpp">Play</button><button class="alt" id="bstop">Stop</button><button class="alt" id="bmute">Sound on</button><button class="alt" id="bfull">Full screen</button><button class="alt" id="undo">Undo</button><label id="pinl" title="Fix the bar" aria-label="Fix the bar"><input type="checkbox" id="pin"><span></span></label></div>
-<div class="row" id="rowB"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><span id="time">Time: 0.00 s</span><select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards All</option><option value="en">Cards EN</option><option value="eu">Cards EU</option></select><select id="audsel" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="en">Audio EN</option><option value="dub">Audio Dub</option><option value="load">Load dub file…</option></select><input id="dubfile" type="file" accept="video/*,audio/*" hidden></div></div>
+<div class="row" id="rowB"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><span id="time">Time: 0.00 s</span><select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards All</option><option value="en">Cards EN</option><option value="eu">Cards EU</option></select><select id="audsel" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="en">Audio EN</option><option value="dub">Audio Dub</option><option value="load">Load dub file…</option><option value="drive">Load dub from Drive…</option></select><input id="dubfile" type="file" accept="video/*,audio/*" hidden></div></div>
 <div id="nbstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="asstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="rail"></div>
 <div id="tabs" class="row"><button id="t_lines">Lines</button><button id="t_marks" class="alt">Marks</button><button id="t_cu" class="alt">Close-ups</button><button id="t_lip" class="alt">Lip sounds</button><button id="t_tr" class="alt">Translation</button><button id="t_rec" class="alt">Dubbing</button></div>
 </div>
@@ -1138,7 +1138,8 @@ addEventListener('resize',()=>{if(tb.style.display!=='none')document.documentEle
 (function(){
 var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;
 function use(x){on=x&&!!d.src;sel.value=on?'dub':'en';v.muted=on;if(!on){d.pause();return}d.currentTime=v.currentTime;d.playbackRate=v.playbackRate;if(!v.paused)d.play().catch(function(){})}
-sel.onchange=function(){if(sel.value==='load'||(sel.value==='dub'&&!d.src)){use(false);f.click()}else use(sel.value==='dub')};
+async function drive(){use(false);try{var x=await gdPick(false,'file','_dub');if(!x.length)return;d.src=URL.createObjectURL(await gdGet(x[0].id));d.onloadedmetadata=function(){use(true)}}catch(e){gdErr(e)}}
+sel.onchange=function(){if(sel.value==='drive'){drive();return}if(sel.value==='load'||(sel.value==='dub'&&!d.src)){use(false);f.click()}else use(sel.value==='dub')};
 f.onchange=function(){if(f.files[0]){d.src=URL.createObjectURL(f.files[0]);d.onloadedmetadata=function(){use(true)}}f.value=''};
 v.addEventListener('play',function(){if(on){d.currentTime=v.currentTime;d.play().catch(function(){})}});
 ['pause','waiting','ended'].forEach(function(e){v.addEventListener(e,function(){d.pause()})});
@@ -1149,4 +1150,5 @@ v.addEventListener('timeupdate',function(){if(on&&Math.abs(d.currentTime-v.curre
 v.addEventListener('loadstart',function(){d.removeAttribute('src');use(false)});
 })();
 </script>
+<style>#cardmode,#audsel{flex:1 1 130px;min-width:130px}:has(>#audsel){flex-wrap:wrap}</style>
 </body></html>

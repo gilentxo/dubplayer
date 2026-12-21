@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N22 limits'
+VERSION = 'N23 pace'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1238,21 +1238,42 @@ def run_voices(job, rp, t_all, translated):
             t += 0.02
         return out
 
+    for i, x in enumerate(L):
+        if not i or loud(x['start']):
+            continue
+        floor = L[i - 1]['end'] + 0.5
+        t = x['start']
+        while t > floor and t > x['start'] - 0.3 and not loud(t):
+            t -= 0.02
+        if not loud(t):
+            continue
+        quiet, first = 0, t
+        while t > floor and quiet < 15:
+            if loud(t):
+                first, quiet = t, 0
+            else:
+                quiet += 1
+            t -= 0.02
+        if first > floor and x['start'] - first < 1.5:
+            print('start moved earlier: line %d -%.2f s'
+                  % (x['n'], x['start'] - first))
+            x['start'] = first
+
     moved = []
     for x in L:
         clean_wav(x['wav'])
         # never start before the original speaker does
         t = x['start']
-        while t < x['start'] + 3 and t < x['end'] \
+        while t < x['start'] + 0.6 and t < x['end'] \
                 and not loud(t):
             t += 0.02
-        if x['start'] + 0.04 < t < min(x['start'] + 3,
+        if x['start'] + 0.04 < t < min(x['start'] + 0.6,
                                       x['end']):
             moved.append('line %d +%.2f s' % (
                 x['n'], t - x['start']))
             x['start'] = t
     print('start moved later:', moved or 'none')
-    fast = []
+    fast, busy = [], 0
     for i, x in enumerate(L):
         whole = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1]['start'] if i + 1 < len(L)
@@ -1319,10 +1340,14 @@ def run_voices(job, rp, t_all, translated):
                 print('slowed: line %d x%.2f'
                       % (x['n'], max(own, 0.85)))
             if f > 1.01:
-                a = faster(a, SR, f)
+                a = faster(a, SR, min(f, 1.5))
             if f > 1.25:
                 fast.append('line %d x%.2f' % (x['n'], f))
-            p = int(t0 * SR)
+            p = max(int(t0 * SR), busy)
+            if p - int(t0 * SR) > SR // 5:
+                print('delayed: line %d +%.2f s'
+                      % (x['n'], p / SR - t0))
+            busy = p + len(a) + SR // 20
             n = max(0, min(len(a), len(mix) - p))
             a = a[:n].copy()
             k = min(n // 2, SR // 100)
@@ -1340,6 +1365,10 @@ def run_voices(job, rp, t_all, translated):
          '-map', '1:v:0', '-map', '0:a', '-c:v', 'copy',
          '-c:a', 'aac', B + out],
         input=np.clip(mix, -1, 1).tobytes(), check=True)
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-i', B + out, '-vn',
+         '-c:a', 'copy', B + 'output/%s_dub.m4a' % proj],
+        check=True)
     print('DUBBED VIDEO:', out)
     print('sped up a lot:', fast or 'none')
     return {'dub': out, 'sped_up': fast}
