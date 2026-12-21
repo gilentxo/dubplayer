@@ -95,6 +95,8 @@ b.pm.live{background:#ffd400;color:#000!important;border-radius:3px;box-shadow:0
 #top.fs.fs>*{flex-shrink:0}
 #top.fs.fs video{flex:1 1 0;min-height:40vh;max-height:none}
 #top.fs.fs #tabs,#top.fs.fs #nbstat,#top.fs.fs #asstat{display:none!important}
+#toast{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-width:600px;margin:0 auto;z-index:70;background:var(--fg);color:var(--bg);border-radius:8px;padding:12px;font-size:14px;max-height:30vh;overflow:auto;display:none}
+#toast a{display:block;margin-top:8px;color:inherit;font-weight:700;font-size:16px}
 </style></head><body>
 <div id="taskbar"><div id="tbrow"><button data-m="file">File</button><button data-m="project">Project</button><button data-m="drive">Drive</button><button data-m="video">Video</button><button data-m="colab">Colab</button><button data-m="run">Run</button><button data-m="session">Session</button><button data-m="settings">Settings</button><button id="tbhide" title="Hide the task bar">&#9650;</button></div></div>
 <button id="tbshow" title="Show the task bar" style="display:none">&#9776; Menu</button>
@@ -184,7 +186,12 @@ full:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',exit:'<path d="M9 4v5H
 pin:'<path d="M9 3h6l-1 7 3 3v2H7v-2l3-3zM12 15v6"/>'};
 function ic(el,name,label){el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+IC[name]+'</svg>';if(label){el.title=label;el.setAttribute('aria-label',label);}}
 ic($('bpp'),'play','Play');ic($('bstop'),'stop','Stop');ic($('bmute'),'sound','Sound on');ic($('bfull'),'full','Full screen');ic($('undo'),'undo','Undo');ic($('pinl').querySelector('span'),'pin');
-function say(t){logEl.textContent+=t+'\n';const m=document.getElementById('cpmsg'),w=document.getElementById('cpw');if(m&&w&&w.style.display!=='none'){m.textContent+=t+'\n';m.scrollTop=m.scrollHeight;}}
+let tapped=false,toastT=0;addEventListener('pointerdown',()=>{tapped=true;},true);
+function toast(t,href){if(!tapped)return;let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');document.body.appendChild(e);}
+  (document.fullscreenElement||document.body).appendChild(e);e.textContent=t;e.onclick=()=>{e.style.display='none';};
+  if(href){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener';a.textContent='Open the notebook';e.appendChild(a);}
+  e.style.display='block';clearTimeout(toastT);if(!href)toastT=setTimeout(()=>{e.style.display='none';},7000);}
+function say(t){toast(t);logEl.textContent+=t+'\n';const m=document.getElementById('cpmsg'),w=document.getElementById('cpw');if(m&&w&&w.style.display!=='none'){m.textContent+=t+'\n';m.scrollTop=m.scrollHeight;}}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 if(window.claude&&claude.use){claude.use('downloads').then(d=>{downloads=d;say(d?'download capability: available':'download capability: not available here (the CSV text box will be used)');}).catch(()=>{});}
 function snap(){hist.push(JSON.stringify({L:lines,P:lip,Q:euLip}));if(hist.length>60)hist.shift();}
@@ -659,7 +666,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 21-Dec autosave 41');
+say('page version: 21-Dec autosave 42');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -881,11 +888,15 @@ async function gdMultiCreate(name,text,parent){const tok=await gdToken(),bd='dub
   const r=await fetch(GU+'files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'multipart/related; boundary='+bd},body});
   if(!r.ok)throw new Error('creating '+name+' failed (Drive '+r.status+')');return (await r.json()).id;}
 async function gdPatchText(id,text){const tok=await gdToken();const r=await fetch(GU+'files/'+id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:text});if(!r.ok)throw new Error('updating failed (Drive '+r.status+')');}
-$('colabbtn').onclick=async()=>{if(!meta)return;
-  if(meta.notebook&&meta.notebook.id){window.open('https://colab.research.google.com/drive/'+meta.notebook.id,'_blank');return;}
+const NB_URL='https://colab.research.google.com/drive/';
+function nbId(){if(meta&&meta.notebook&&meta.notebook.id)return meta.notebook.id;try{return localStorage.getItem('dub_nb')||'';}catch(e){return '';}}
+$('colabbtn').onclick=async()=>{
+  const id=nbId();if(id){const w=window.open(NB_URL+id,'_blank');if(!w)toast('The browser blocked the new tab.',NB_URL+id);return;}
   try{say('Choose the Colab notebook (.ipynb) in Drive: it is in the basque-dubbing folder.');const docs=await gdPick(false);if(!docs.length){say('Drive: nothing chosen.');return;}
     const d=docs[0];if(!/\.ipynb$/i.test(d.name||'')){say('Drive: "'+(d.name||'?')+'" is not a notebook (.ipynb).');return;}
-    meta.notebook={id:d.id,name:d.name};dirty=true;stat();say('Notebook linked: '+d.name+'. Save the project, then tap Open Colab again.');}catch(e){gdErr(e);}};
+    try{localStorage.setItem('dub_nb',d.id);}catch(e){}
+    if(meta){meta.notebook={id:d.id,name:d.name};dirty=true;stat();}
+    say('Notebook linked: '+d.name);toast('Notebook linked: '+d.name,NB_URL+d.id);}catch(e){gdErr(e);}};
 const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Portuguese:'pt'};
 let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown',nbWarned=false;
 function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad==='ok'?'#2e9e4f':(bad==='wait'?'#d98200':(bad?'var(--bad)':'var(--mut)'));e.style.fontWeight='bold';}
@@ -1077,7 +1088,7 @@ const MENUS={
  project:[['Open Project','Pick a project file (.json) from this device',click('fprj')],['Save Project','Download the project (.json) to this device',click('saveprj')],'-',['New project...','',click('cpopen')]],
  drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
  video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
- colab:[['Open Colab','',needProj(click('colabbtn'))],['Check Notebook','',needProj(click('nbcheck'))]],
+ colab:[['Open Colab','',click('colabbtn')],['Check Notebook','',needProj(click('nbcheck'))]],
  run:[['Automatic','',()=>{if(!meta){say('No project is open: choose Automatic in the window that opened, then press Create project, then Run > Automatic again.');mkProject('auto');return;}if(meta.mode!=='auto'){say('This project is Manual. Create an Automatic project to use Run > Automatic.');return;}$('fauto').click();}],
       ['Manual','',()=>{if(!meta){mkProject('manual');return;}say(meta.mode==='manual'?'Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).':'This project is Automatic. Create a Manual project to choose the steps by hand.');}]],
  session:[['Restore Last Session','',click('restore')]],
