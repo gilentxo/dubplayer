@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N23 pace'
+VERSION = 'N24 on time'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1273,11 +1273,26 @@ def run_voices(job, rp, t_all, translated):
                 x['n'], t - x['start']))
             x['start'] = t
     print('start moved later:', moved or 'none')
-    fast, busy = [], 0
+    fast = []
     for i, x in enumerate(L):
         whole = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1]['start'] if i + 1 < len(L)
                else len(mix) / SR)
+        room = max(nxt - 0.15, x['end']) - x['start']
+        if len(whole) / SR > 1.35 * max(room, 0.3):
+            quick = x['wav'][:-4] + '_fast.wav'
+            if not os.path.exists(quick) and not tts(
+                    'Say very fast, but clearly: ' + x['eu'],
+                    voices[x.get('who') or 'P1'], quick):
+                clean_wav(quick)
+            if os.path.exists(quick):
+                clean_wav(quick)
+                q = pcm(quick, SR, 1, trim)
+                # not shorter means the take is no use
+                if SR // 4 < len(q) < 0.95 * len(whole):
+                    print('spoken faster: line %d, %.1f s -> %.1f s'
+                          % (x['n'], len(whole) / SR, len(q) / SR))
+                    whole = q
         t, spoke = x['start'], x['end']
         while t < nxt:
             if loud(t):
@@ -1340,14 +1355,10 @@ def run_voices(job, rp, t_all, translated):
                 print('slowed: line %d x%.2f'
                       % (x['n'], max(own, 0.85)))
             if f > 1.01:
-                a = faster(a, SR, min(f, 1.5))
+                a = faster(a, SR, f)
             if f > 1.25:
                 fast.append('line %d x%.2f' % (x['n'], f))
-            p = max(int(t0 * SR), busy)
-            if p - int(t0 * SR) > SR // 5:
-                print('delayed: line %d +%.2f s'
-                      % (x['n'], p / SR - t0))
-            busy = p + len(a) + SR // 20
+            p = int(t0 * SR)
             n = max(0, min(len(a), len(mix) - p))
             a = a[:n].copy()
             k = min(n // 2, SR // 100)
