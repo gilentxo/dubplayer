@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N26 stop'
+VERSION = 'N27 whole chain'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1130,13 +1130,15 @@ def clean_wav(path):
             return
         p += 8 + n + (n & 1)
 
-def run_voices(job, rp, t_all, translated):
+def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
     proj = job['project']
     new = {x['n']: x['basque'] for x in translated or []}
     L = []
-    for x in job.get('ctx') or []:
+    ctx = job.get('ctx') or [
+        dict(l, n=i + 1) for i, l in enumerate(made or [])]
+    for x in ctx:
         eu = new.get(x['n']) or x.get('eu')
         if eu:
             L.append(dict(x, eu=eu))
@@ -1309,7 +1311,8 @@ def handle(job, rp):
                     job, rp, t_all, made))
             if 'voices' in do:
                 out.update(run_voices(
-                    job, rp, t_all, out.get('translation')))
+                    job, rp, t_all, out.get('translation'),
+                    out.get('lines')))
             out['action'] = act
             out['total_s'] = round(
                 time.time() - t_all)
