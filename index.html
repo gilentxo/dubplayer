@@ -559,7 +559,8 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
     if(prjVideo)gdVideo=prjVideo;else if(gdVideo&&meta&&meta.video&&meta.video.name&&gdVideo.name!==meta.video.name)gdVideo=null;hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
-    build();select(0);cpApply();
+    if(driveFeed!==f.name){gdProj=null;gdLast=null;}
+    ensureMeta();build();select(0);cpApply();
     if(driveFeed===f.name)driveFeed='';else videoRecall();
     say('project loaded: '+lines.length+' lines | marks on '+lines.filter(l=>l.marks.length).length+' | close-ups '+lines.filter(l=>l.cu).length+' | Basque on '+lines.filter(l=>l.eu.trim()).length+' | Basque marks on '+lines.filter(l=>l.eumarks.length).length+' | lip-sound words '+Object.keys(lip).length);});});
 function fnameP(){if(meta&&meta.name)return meta.name+'_project.json';const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
@@ -666,7 +667,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 21-Dec autosave 42');
+say('page version: 21-Dec autosave 43');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -732,7 +733,7 @@ async function gdOpenDocs(docs){
       if(/_\d{8}_\d{6}\.json$/i.test(n))say('Careful: "'+n+'" is a dated copy. Saving will overwrite THIS file, not your main project file.');
       const pf=await gdFetchDoc(d),text=await pf.text();gdLast=text;
       try{project=JSON.parse(text.replace(/^\uFEFF/,''));}catch(e){}
-      if(!gotVideo)driveFeed=pf.name;gdFeed($('fprj'),pf);
+      driveFeed=pf.name;gdFeed($('fprj'),pf);
       for(let i=0;i<100&&driveFeed;i++)await new Promise(r=>setTimeout(r,20));}
     else say('Drive: '+n+' is not a video or a project file. For a translation use "Translation from Drive" in the Translation tab.');}
   if(!project||gotVideo)return;
@@ -848,6 +849,10 @@ function cpApply(){$('fauto').style.display=(meta&&meta.mode==='auto')?'':'none'
   if(meta){say('project: "'+meta.name+'" | '+(meta.mode==='auto'?'AUTOMATIC':'MANUAL')+' | '+meta.srcLang+' to '+meta.tgtLang+(meta.title?' | '+meta.title:''));
     const vn=meta.video&&meta.video.name;if(vn&&vname!==vn&&!(gdVideo&&gdVideo.id))say('This project uses the video "'+vn+'". If it does not load by itself, pick it once with Video > Load Video: this browser then keeps a copy.');}
   stat();}
+function ensureMeta(){if(meta||!lines.length)return !!meta;
+  const name=String(lname||vname||'project').replace(/\.(json|csv|srt|txt)$/i,'').replace(/(_project)?(_backup|_autobackup)?(_\d{8}_\d{6})?$/i,'').replace(/[^A-Za-z0-9_-]+/g,'_')||'project';
+  meta={format:1,name:name,srcLang:'English',tgtLang:'Basque (Euskara)',title:'',genre:'',mode:'manual',steps:{},video:vname?{name:vname}:undefined};return true;}
+function setMode(m){meta.mode=m;if(m==='auto'){meta.steps=meta.steps||{};CPSTEPS.forEach(x=>{meta.steps[x[0]]=true;});}dirty=true;cpApply();}
 /* browser copy of the last videos, so a project comes back with its video */
 const prjKey=()=>'pv|'+((meta&&meta.name)||lname);
 const idbGet=async k=>{if(!idb)await idbOpen();const r=(await idbAll(k)).filter(x=>x[0]===k)[0];return r?r[1]:null;};
@@ -1011,11 +1016,21 @@ say('where I run: protocol '+location.protocol+' | secure '+window.isSecureConte
 if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:'microphone'}).then(p=>say('microphone permission state: '+p.state)).catch(e=>say('microphone permission state: cannot read ('+(e&&e.name?e.name:e)+')'));}
 say('page ready. Pick the video, then the project file (or the lines in the Lines tab).');
 
+/* reopen the last project */
+let lastKept='',reopening=true;
+async function projectKeep(){if(reopening||(!lines.length&&!meta))return;const text=projectJson(),sig=text.replace(/"saved":"[^"]*"/,'')+dirty+(gdProj?gdProj.id:'');
+  if(sig===lastKept)return;lastKept=sig;if(!idb)await idbOpen();await idbPut('last|project',{text:text,name:lname||fnameP(),gdProj:gdProj,gdLast:gdLast,dirty:dirty});}
+setInterval(projectKeep,1500);
+(async()=>{try{const r=await idbGet('last|project');if(r&&!lines.length&&!meta){
+      gdFeed($('fprj'),new File([r.text],r.name));for(let i=0;i<100&&!meta&&!lines.length;i++)await new Promise(z=>setTimeout(z,30));
+      gdProj=r.gdProj;gdLast=r.gdLast;dirty=r.dirty;stat();say('Your last project was reopened: '+r.name+'. For another one use Project or Drive > Open Project.');}}
+  catch(e){say('The last project could not be reopened: '+e);}reopening=false;})();
+
 /* ===== Task bar (page 29): menus drive the existing buttons; two states: fixed and hidden ===== */
 (function(){
 const tb=$('taskbar'),mn=$('tbmenu'),gp=$('gdset');let openKey=null;
 const click=id=>()=>$(id).click();
-const needProj=(f)=>()=>{if(!meta){say('Create or open a project first (Project > New project, or Project > Open Project).');return;}f();};
+const needProj=(f)=>()=>{if(!ensureMeta()){say('Create or open a project first (Project > New project, or Project > Open Project).');return;}f();};
 const mkProject=(mode)=>{$('cpmsg').textContent='';$('cpmode').value=mode;cpModeUi();$('cpw').style.display='block';};
 const OPENS=[['Lines (.csv or .srt)',click('fl')],['Marks (.csv)',click('fm')],['Close-ups (.csv)',click('fc')],['Lip sounds: words (.csv)',click('fp')],['Lip sounds: lines (.csv)',click('fq')],['Translation / Basque (.csv or .srt)',click('fb')],['Basque marks (.csv)',click('fbm')]];
 function saveSrt(eu){trFlush();const c=srtText(eu),name=baseName()+(eu?'_eu':'')+'.srt';
@@ -1089,8 +1104,8 @@ const MENUS={
  drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
  video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
  colab:[['Open Colab','',click('colabbtn')],['Check Notebook','',needProj(click('nbcheck'))]],
- run:[['Automatic','',()=>{if(!meta){say('No project is open: choose Automatic in the window that opened, then press Create project, then Run > Automatic again.');mkProject('auto');return;}if(meta.mode!=='auto'){say('This project is Manual. Create an Automatic project to use Run > Automatic.');return;}$('fauto').click();}],
-      ['Manual','',()=>{if(!meta){mkProject('manual');return;}say(meta.mode==='manual'?'Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).':'This project is Automatic. Create a Manual project to choose the steps by hand.');}]],
+ run:[['Automatic','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='auto')setMode('auto');$('fauto').click();}],
+      ['Manual','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='manual')setMode('manual');say('Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).');}]],
  session:[['Restore Last Session','',click('restore')]],
  settings:[['Theme: automatic','',()=>setTheme('auto'),0,'th_auto'],['Theme: light','',()=>setTheme('light'),0,'th_light'],['Theme: dark','',()=>setTheme('dark'),0,'th_dark'],'-',['Hide task bar','',()=>setBar('hidden')]]
 };
