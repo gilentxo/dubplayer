@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N17 daily quota'
+VERSION = 'N18 clean voices'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1096,6 +1096,25 @@ def tts(text, voice, path):
             return last   # other errors never change model
     return last
 
+def clean_wav(path):
+    # Gemini returns a whole WAV file: keep only its sound
+    import wave, struct
+    with wave.open(path) as w:
+        d = w.readframes(w.getnframes())
+    if d[:4] != b'RIFF':
+        return
+    p = 12
+    while p + 8 <= len(d):
+        n = struct.unpack('<I', d[p + 4:p + 8])[0]
+        if d[p:p + 4] == b'data':
+            with wave.open(path, 'wb') as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(24000)
+                w.writeframes(d[p + 8:p + 8 + n])
+            return
+        p += 8 + n + (n & 1)
+
 def run_voices(job, rp, t_all, translated):
     import hashlib, subprocess
     import numpy as np
@@ -1154,6 +1173,27 @@ def run_voices(job, rp, t_all, translated):
     trim = ('silenceremove=start_periods=1:'
             'start_threshold=-45dB,areverse,')
     trim = trim + trim.rstrip(',')
+    orig = pcm(B + 'audio/%s/voice.wav' % proj, SR, 1)[:, 0]
+    W = SR // 50
+
+    def loud(t):
+        f = orig[int(t * SR):int(t * SR) + W]
+        return len(f) and float(np.sqrt(np.mean(f * f))) > 0.01
+
+    moved = []
+    for x in L:
+        clean_wav(x['wav'])
+        # never start before the original speaker does
+        t = x['start']
+        while t < x['start'] + 1.5 and t < x['end'] \
+                and not loud(t):
+            t += 0.02
+        if x['start'] + 0.1 < t < min(x['start'] + 1.5,
+                                      x['end']):
+            moved.append('line %d +%.2f s' % (
+                x['n'], t - x['start']))
+            x['start'] = t
+    print('start moved later:', moved or 'none')
     fast = []
     for i, x in enumerate(L):
         a = pcm(x['wav'], SR, 1, trim)
@@ -1174,7 +1214,13 @@ def run_voices(job, rp, t_all, translated):
             fast.append('line %d x%.2f' % (x['n'], f))
         p = int(x['start'] * SR)
         n = max(0, min(len(a), len(mix) - p))
-        mix[p:p + n] += a[:n]
+        a = a[:n].copy()
+        k = min(n // 2, SR // 100)
+        if k:
+            ramp = np.linspace(0, 1, k)[:, None]
+            a[:k] *= ramp
+            a[-k:] *= ramp[::-1]
+        mix[p:p + n] += a * 0.9
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
     subprocess.run(
