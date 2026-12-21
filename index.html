@@ -118,7 +118,7 @@ b.pm.live{background:#ffd400;color:#000!important;border-radius:3px;box-shadow:0
 <video id="v" playsinline preload="metadata"></video><div id="cd" style="display:none"></div>
 <input type="range" id="seek" min="0" max="1000" value="0" style="width:100%;margin:6px 0">
 <div id="ctrl"><div class="row" id="rowA"><button id="bpp">Play</button><button class="alt" id="bstop">Stop</button><button class="alt" id="bmute">Sound on</button><button class="alt" id="bfull">Full screen</button><button class="alt" id="undo">Undo</button><label id="pinl" title="Fix the bar" aria-label="Fix the bar"><input type="checkbox" id="pin"><span></span></label></div>
-<div class="row" id="rowB"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><span id="time">Time: 0.00 s</span><select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards All ▾</option><option value="en">Cards EN ▾</option><option value="eu">Cards EU ▾</option></select><select id="audsel" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="en">Audio EN ▾</option><option value="dub">Audio Dub ▾</option><option value="load">Load dub file…</option><option value="drive">Load dub from Drive…</option></select><input id="dubfile" type="file" accept="video/*,audio/*" hidden></div></div>
+<div class="row" id="rowB"><button class="alt" id="b1m">−1 s</button><button class="alt" id="b01m">−0.1</button><button class="alt" id="b01p">+0.1</button><button class="alt" id="b1p">+1 s</button><span id="time">Time: 0.00 s</span><select id="cardmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="both">Cards All ▾</option><option value="en">Cards EN ▾</option><option value="eu">Cards EU ▾</option></select><select id="audsel" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="en">Audio EN ▾</option><option value="rec">Audio Rec ▾</option><option value="dub">Audio Dub ▾</option><option value="load">Load dub file…</option><option value="drive">Load dub from Drive…</option></select><input id="dubfile" type="file" accept="video/*,audio/*" hidden></div></div>
 <div id="nbstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="asstat" style="display:none;font-size:13px;margin:2px 0"></div><div id="rail"></div>
 <div id="tabs" class="row"><button id="t_lines">Lines</button><button id="t_marks" class="alt">Marks</button><button id="t_cu" class="alt">Close-ups</button><button id="t_lip" class="alt">Lip sounds</button><button id="t_tr" class="alt">Translation</button><button id="t_rec" class="alt">Dubbing</button></div>
 </div>
@@ -557,7 +557,7 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     if(!d||!Array.isArray(d.lines)){say('ERROR: this is not a project file (it has no lines).');return;}
     lname=f.name;
     lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
-    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
+    lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;window.dubRef=d.dub||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
     if(prjVideo)gdVideo=prjVideo;else if(gdVideo&&meta&&meta.video&&meta.video.name&&gdVideo.name!==meta.video.name)gdVideo=null;hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
     if(driveFeed!==f.name){gdProj=null;gdLast=null;}
@@ -567,7 +567,7 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
 function fnameP(){if(meta&&meta.name)return meta.name+'_project.json';const m=(vname+' '+lname).match(/clip[A-Za-z0-9]+/);return (m?m[0]+'_':'')+'project.json';}
 let prjVideo=null,driveFeed='';
 function videoRef(){if(gdVideo&&gdVideo.id)return gdVideo;return (prjVideo&&(!v.getAttribute('src')||vname===prjVideo.name))?prjVideo:undefined;}
-function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra,video:videoRef(),meta:meta||undefined});}
+function projectJson(){return JSON.stringify({format:'dubproject1',saved:new Date().toISOString(),lines:lines,lip:lip,euLip:euLip,extra:extra,video:videoRef(),meta:meta||undefined,dub:window.dubRef||undefined});}
 $('saveprj').onclick=()=>{if(!lines.length&&!meta){say('no lines to save');return;}trFlush();persist();
   const c=projectJson();
   const fb=()=>{const b=$('csv');b.style.display='block';b.value=c;say('project text shown below: copy all of it and save it as '+fnameP());};
@@ -985,6 +985,10 @@ async function jobRun(){
     }
   }catch(e){gdErr(e);}
   jobBusy=false;}
+async function jobStop(){const J=meta&&meta.job;if(!jobBusy||!J||!J.job){say('No run is waiting for the notebook.');return;}
+  try{const jid=JSON.parse(await (await gdGet(J.job)).text()).job_id;
+    await gdPatchText(J.job,JSON.stringify({job_id:jid,action:'stop'}));await gdPatchText(J.result,JSON.stringify({status:'stopped',job_id:jid}));
+    say('Stop sent. The notebook stops at its next step; what it has saved is kept.');}catch(e){gdErr(e);}}
 $('fauto').onclick=()=>{logEl.scrollIntoView({behavior:'smooth'});jobRun();};
 /* ===== Autosave (page 39) ===== */
 function hhmm(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
@@ -1106,7 +1110,7 @@ const MENUS={
  drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
  video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
  colab:[['Open Colab','',click('colabbtn')],['Check Notebook','',needProj(click('nbcheck'))]],
- run:[['Automatic','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='auto')setMode('auto');$('fauto').click();}],
+ run:[['Stop run','',()=>{logEl.scrollIntoView({behavior:'smooth'});jobStop();}],['Automatic','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='auto')setMode('auto');$('fauto').click();}],
       ['Manual','',()=>{if(!ensureMeta()){say('No project is open: use Project > Open Project or Drive > Open Project. To start from a video, use Project > New project.');return;}if(meta.mode!=='manual')setMode('manual');say('Manual project: do each step in its tab (Lines, Marks, Close-ups, Lip sounds, Translation, Dubbing).');}]],
  session:[['Restore Last Session','',click('restore')]],
  settings:[['Theme: automatic','',()=>setTheme('auto'),0,'th_auto'],['Theme: light','',()=>setTheme('light'),0,'th_light'],['Theme: dark','',()=>setTheme('dark'),0,'th_dark'],'-',['Hide task bar','',()=>setBar('hidden')]]
@@ -1138,10 +1142,19 @@ addEventListener('resize',()=>{if(tb.style.display!=='none')document.documentEle
 </script><script>
 (function(){
 var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;
-function use(x){on=x&&!!d.src;sel.value=on?'dub':'en';v.muted=on;if(!on){d.pause();return}d.currentTime=v.currentTime;d.playbackRate=v.playbackRate;if(!v.paused)d.play().catch(function(){})}
-async function drive(){use(false);try{var x=await gdPick(false,'file','_dub');if(!x.length)return;d.src=URL.createObjectURL(await gdGet(x[0].id));d.onloadedmetadata=function(){use(true)}}catch(e){gdErr(e)}}
-sel.onchange=function(){if(sel.value==='drive'){drive();return}if(sel.value==='load'||(sel.value==='dub'&&!d.src)){use(false);f.click()}else use(sel.value==='dub')};
-f.onchange=function(){if(f.files[0]){d.src=URL.createObjectURL(f.files[0]);d.onloadedmetadata=function(){use(true)}}f.value=''};
+var cur='dub';
+function use(x){on=x&&!!d.src;sel.value=on?cur:'en';v.muted=on;if(!on){d.pause();return}d.currentTime=v.currentTime;d.playbackRate=v.playbackRate;if(!v.paused)d.play().catch(function(){})}
+async function drive(){use(false);try{var x=await gdPick(false,'file','_dub');if(!x.length)return;var b=await gdGet(x[0].id);window.dubRef={id:x[0].id,name:x[0].name};persist();await keep(b);play(b)}catch(e){gdErr(e)}}
+function play(b,kind){cur=kind||'dub';d.src=URL.createObjectURL(b);d.onloadedmetadata=function(){use(true)}}
+async function keep(b){if(!idb)await idbOpen();await idbPut('dub|'+clipId(),b)}
+async function saved(){use(false);cur='dub';try{if(!idb)await idbOpen();var k='dub|'+clipId(),r=(await idbAll(k)).filter(function(x){return x[0]===k})[0];if(r){play(r[1]);return}if(window.dubRef){var b=await gdGet(window.dubRef.id);await keep(b);play(b);return}f.click()}catch(e){gdErr(e)}}
+async function takes(){use(false);try{if(recObj){say('Stop the recording first.');return}await recLoad();var T=takesCalc(),full=null,sr=0;
+ for(var i=0;i<T.length;i++){if(!rec[i]||!rec[i].parts.length)continue;var m=await mixTake(i,T[i]);if(!full){sr=m.sr;full=new Float32Array(Math.ceil(Math.max(v.duration||0,T[T.length-1].end+1)*sr))}var o=Math.round(T[i].start*sr);for(var s=0;s<m.buf.length&&o+s<full.length;s++)full[o+s]+=m.buf[s]}
+ if(!full){say('No takes recorded yet.');return}play(wavBlob(full,sr),'rec')}catch(e){say('cannot play the recordings: '+(e&&e.message?e.message:e))}}
+/* recording or playing a take from the Record tab: stay silent */
+v.addEventListener('play',function(){if(on&&(recObj||playA)){on=false;d.pause();sel.value='en'}});
+sel.onchange=function(){if(sel.value==='rec'){takes();return}if(sel.value==='dub'&&(!d.src||cur!=='dub')){saved();return}if(sel.value==='drive'){drive();return}if(sel.value==='load'||(sel.value==='dub'&&!d.src)){use(false);f.click()}else use(sel.value==='dub')};
+f.onchange=function(){if(f.files[0]){play(f.files[0]);keep(f.files[0])}f.value=''};
 v.addEventListener('play',function(){if(on){d.currentTime=v.currentTime;d.play().catch(function(){})}});
 ['pause','waiting','ended'].forEach(function(e){v.addEventListener(e,function(){d.pause()})});
 v.addEventListener('playing',function(){if(on)d.play().catch(function(){})});

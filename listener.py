@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N25 as N18'
+VERSION = 'N26 stop'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -26,7 +26,22 @@ def read_json(path):
     except Exception:
         return None
 
+class Stopped(Exception):
+    pass
+
 def write_json(path, obj):
+    # every progress report is also a chance to stop
+    if obj.get('status') == 'working' \
+            and path.endswith('_result.json'):
+        try:
+            with open(path[:-len('_result.json')]
+                      + '_job.json', encoding='utf-8') as f:
+                job = json.load(f)
+        except (OSError, ValueError):
+            job = {}
+        if job.get('action') == 'stop' \
+                and job.get('job_id') == obj.get('job_id'):
+            raise Stopped('stopped from the page')
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(obj, f)
 
