@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N12 proofread'
+VERSION = 'N13 voices'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1026,6 +1026,132 @@ def run_translate(job, rp, t_all, made):
             print(v, c)
     return main
 
+def tts(text, voice, path):
+    import requests, base64, wave
+    from google.colab import userdata
+    key = userdata.get('GEMINI_API_KEY')
+    body = {'contents': [{'parts': [{'text': text}]}],
+            'generationConfig': {
+                'responseModalities': ['AUDIO'],
+                'speechConfig': {'voiceConfig': {
+                    'prebuiltVoiceConfig': {
+                        'voiceName': voice}}}}}
+    last = ''
+    for k in range(3):
+        try:
+            r = requests.post(
+                API + 'gemini-3.8-flash-tts:generateContent',
+                headers={'x-goog-api-key': key},
+                json=body, timeout=120)
+            if r.status_code == 200:
+                d = r.json()['candidates'][0]['content'][
+                    'parts'][0]['inlineData']['data']
+                with wave.open(path, 'wb') as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(24000)
+                    w.writeframes(base64.b64decode(d))
+                return ''
+            last = '%d %s' % (r.status_code, r.text[:200])
+        except Exception as e:
+            last = type(e).__name__
+        print('   voice attempt failed:', last[:120])
+        if k < 2:
+            time.sleep(65 if last.startswith('429') else 30)
+    return last
+
+def run_voices(job, rp, t_all, translated):
+    import hashlib, subprocess
+    import numpy as np
+    proj = job['project']
+    new = {x['n']: x['basque'] for x in translated or []}
+    L = []
+    for x in job.get('ctx') or []:
+        eu = new.get(x['n']) or x.get('eu')
+        if eu:
+            L.append(dict(x, eu=eu))
+    L.sort(key=lambda x: x['start'])
+    folder = B + 'audio/%s/tts/' % proj
+    os.makedirs(folder, exist_ok=True)
+    pool = {'M': ['Charon', 'Puck', 'Orus', 'Fenrir'],
+            'W': ['Kore', 'Aoede', 'Leda', 'Zephyr']}
+    voices = {}
+    for x in L:
+        who = x.get('who') or 'P1'
+        if who not in voices:
+            g = 'W' if x.get('gen') == 'W' else 'M'
+            used = sum(v in pool[g] for v in voices.values())
+            voices[who] = pool[g][used % 4]
+    print('voices:', voices)
+    missing = []
+    for i, x in enumerate(L):
+        v = voices[x.get('who') or 'P1']
+        x['wav'] = folder + hashlib.sha1(
+            (v + '|' + x['eu']).encode()).hexdigest()[:12] + '.wav'
+        if os.path.exists(x['wav']):
+            continue
+        msg = 'voice %d of %d' % (i + 1, len(L))
+        print(msg)
+        write_json(rp, {
+            'status': 'working', 'job_id': job['job_id'],
+            'run': RUN_ID, 'step': 'voices', 'message': msg,
+            'elapsed_s': round(time.time() - t_all)})
+        err = tts(x['eu'], v, x['wav'])
+        if err:
+            missing = [y['n'] for y in L[i:]
+                       if not os.path.exists(
+                           y.get('wav', ''))]
+            print('voices stopped:', err)
+            print('lines still without voice:', missing)
+            return {'voices_missing': missing,
+                    'voices_why': err[:200]}
+
+    def pcm(path, rate, ch, filt='anull'):
+        raw = subprocess.run(
+            ['ffmpeg', '-v', 'error', '-i', path, '-af', filt,
+             '-ar', str(rate), '-ac', str(ch), '-f', 'f32le', '-'],
+            capture_output=True, check=True).stdout
+        return np.frombuffer(raw, np.float32).reshape(-1, ch)
+
+    SR = 44100
+    mix = pcm(B + 'audio/%s/background.wav' % proj, SR, 2).copy()
+    trim = ('silenceremove=start_periods=1:'
+            'start_threshold=-45dB,areverse,')
+    trim = trim + trim.rstrip(',')
+    fast = []
+    for i, x in enumerate(L):
+        a = pcm(x['wav'], SR, 1, trim)
+        nxt = (L[i + 1]['start'] if i + 1 < len(L)
+               else len(mix) / SR)
+        room = max(nxt - x['start'],
+                   x['end'] - x['start'], 0.3)
+        f = len(a) / SR / room
+        if f > 1.01:
+            chain, r = [], f
+            while r > 2:
+                chain.append('atempo=2.0')
+                r /= 2
+            chain.append('atempo=%.3f' % r)
+            a = pcm(x['wav'], SR, 1,
+                    trim + ',' + ','.join(chain))
+        if f > 1.25:
+            fast.append('line %d x%.2f' % (x['n'], f))
+        p = int(x['start'] * SR)
+        n = max(0, min(len(a), len(mix) - p))
+        mix[p:p + n] += a[:n]
+    os.makedirs(B + 'output', exist_ok=True)
+    out = 'output/%s_dubbed.mp4' % proj
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 'f32le',
+         '-ar', str(SR), '-ac', '2', '-i', '-',
+         '-i', B + 'clips/' + job['video']['name'],
+         '-map', '1:v:0', '-map', '0:a', '-c:v', 'copy',
+         '-c:a', 'aac', B + out],
+        input=np.clip(mix, -1, 1).tobytes(), check=True)
+    print('DUBBED VIDEO:', out)
+    print('sped up a lot:', fast or 'none')
+    return {'dub': out, 'sped_up': fast}
+
 def handle(job, rp):
     act = job.get('action')
     try:
@@ -1063,6 +1189,9 @@ def handle(job, rp):
             if 'translate' in do:
                 out.update(run_translate(
                     job, rp, t_all, made))
+            if 'voices' in do:
+                out.update(run_voices(
+                    job, rp, t_all, out.get('translation')))
             out['action'] = act
             out['total_s'] = round(
                 time.time() - t_all)
