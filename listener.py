@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N13 voices'
+VERSION = 'N14 two voices'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1026,6 +1026,23 @@ def run_translate(job, rp, t_all, made):
             print(v, c)
     return main
 
+SPENT = set()
+
+def tts_models(key):
+    import requests
+    out = ['gemini-3.8-flash-tts']
+    try:
+        r = requests.get(API.rstrip('/') + '?pageSize=200',
+                         headers={'x-goog-api-key': key},
+                         timeout=60)
+        names = [m['name'].split('/')[-1]
+                 for m in r.json()['models']]
+        out += [n for n in names if '3.8' in n
+                and 'lite' in n and 'tts' in n][:1]
+    except Exception as e:
+        print('   model list not read:', type(e).__name__)
+    return out
+
 def tts(text, voice, path):
     import requests, base64, wave
     from google.colab import userdata
@@ -1036,28 +1053,36 @@ def tts(text, voice, path):
                 'speechConfig': {'voiceConfig': {
                     'prebuiltVoiceConfig': {
                         'voiceName': voice}}}}}
-    last = ''
-    for k in range(3):
-        try:
-            r = requests.post(
-                API + 'gemini-3.8-flash-tts:generateContent',
-                headers={'x-goog-api-key': key},
-                json=body, timeout=120)
-            if r.status_code == 200:
-                d = r.json()['candidates'][0]['content'][
-                    'parts'][0]['inlineData']['data']
-                with wave.open(path, 'wb') as w:
-                    w.setnchannels(1)
-                    w.setsampwidth(2)
-                    w.setframerate(24000)
-                    w.writeframes(base64.b64decode(d))
-                return ''
-            last = '%d %s' % (r.status_code, r.text[:200])
-        except Exception as e:
-            last = type(e).__name__
-        print('   voice attempt failed:', last[:120])
-        if k < 2:
-            time.sleep(65 if last.startswith('429') else 30)
+    last = 'no voice model left today'
+    for mdl in tts_models(key):
+        if mdl in SPENT:
+            continue
+        for k in range(3):
+            try:
+                r = requests.post(
+                    API + mdl + ':generateContent',
+                    headers={'x-goog-api-key': key},
+                    json=body, timeout=120)
+                if r.status_code == 200:
+                    d = r.json()['candidates'][0]['content'][
+                        'parts'][0]['inlineData']['data']
+                    with wave.open(path, 'wb') as w:
+                        w.setnchannels(1)
+                        w.setsampwidth(2)
+                        w.setframerate(24000)
+                        w.writeframes(base64.b64decode(d))
+                    print('   made by', mdl)
+                    return ''
+                last = '%d %s' % (r.status_code, r.text[:200])
+            except Exception as e:
+                last = type(e).__name__
+            print('   voice attempt failed:', last[:120])
+            if k < 2:
+                time.sleep(65 if last.startswith('429') else 30)
+            if last.startswith('429') and k >= 1:
+                SPENT.add(mdl)
+                print('   limit reached:', mdl)
+                break
     return last
 
 def run_voices(job, rp, t_all, translated):
