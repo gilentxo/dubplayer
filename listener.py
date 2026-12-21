@@ -1,7 +1,7 @@
 # listener.py (version N9): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N10 complete'
+VERSION = 'N11 retry'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -343,10 +343,20 @@ def gem_json(prompt, video_path):
                 'gemini-3.5-flash-lite'):
         r = None
         for k in range(3):
-            r = requests.post(
-                API + mdl + ':generateContent',
-                headers={'x-goog-api-key': key},
-                json=body, timeout=300)
+            try:
+                r = requests.post(
+                    API + mdl + ':generateContent',
+                    headers={'x-goog-api-key': key},
+                    json=body,
+                    timeout=300 if video_path else 120)
+            except requests.exceptions.RequestException as e:
+                r = None
+                last = mdl + ' ' + type(e).__name__
+                print('  ', mdl, 'no reply:',
+                      type(e).__name__)
+                if k == 0:
+                    continue
+                break
             print('  ', mdl, 'status', r.status_code)
             if r.status_code == 503:
                 time.sleep(30)
@@ -355,6 +365,8 @@ def gem_json(prompt, video_path):
                 time.sleep(65)
                 continue
             break
+        if r is None:
+            continue
         if r.status_code != 200:
             last = mdl + ' ' + str(
                 r.status_code) + ' ' + r.text[:150]
@@ -800,8 +812,8 @@ def translate_variant(job, rp, t_all, made, variant):
           '| already translated:',
           len(src) - len(todo))
     mdl = 'saved'
-    for a in range(0, len(todo), 40):
-        chunk = todo[a:a + 40]
+    for a in range(0, len(todo), 8):
+        chunk = todo[a:a + 8]
         STATE['state'] = 'working'
         STATE['step'] = 'translate'
         msg = ('asking Gemini to translate '
