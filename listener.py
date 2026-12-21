@@ -1,7 +1,7 @@
 # listener.py (version N9): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N9 natural'
+VERSION = 'N10 complete'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -255,21 +255,21 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v1'] = (
+PROMPTS['translate.natural.v2'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
  'lines of one video: use the neighbouring '
  'lines to understand what words like "it" or '
- '"that" refer to. Columns: n | speaker | guide '
- 'characters | seconds | context | English. '
+ '"that" refer to. Columns: n | speaker | '
+ 'context | English. '
  'Rules: 1) Natural, correct spoken Basque '
- 'comes first. 2) Every line must be a complete '
- 'sentence with its verb and must keep all the '
- 'meaning. 3) The guide characters (about 14 per '
- 'second) are only a guide: stay near it when '
- 'the natural Basque allows, but go over it '
- 'rather than lose the verb or the meaning. '
+ 'comes first. 2) Translate the WHOLE English '
+ 'line: every clause and detail, as complete '
+ 'sentences with their verbs. 3) There is NO '
+ 'length limit: never shorten, summarise or '
+ 'drop words to save time; the voice will be '
+ 'sped up later to fit. '
  '4) The context is advice only: "pause after '
  'word K" means the actor stops for a moment '
  'after the K-th English word, so keep a '
@@ -758,8 +758,10 @@ def translate_variant(job, rp, t_all, made, variant):
     import hashlib
     proj = job['project']
     pid = 'translate.%s.v1' % (
-        variant if variant in (
-            'context', 'natural') else 'plain')
+        variant if variant == 'context'
+        else 'plain')
+    if variant == 'natural':
+        pid = 'translate.natural.v2'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -812,7 +814,13 @@ def translate_variant(job, rp, t_all, made, variant):
             'run': RUN_ID, 'step': 'translate',
             'message': msg,
             'elapsed_s': round(time.time() - t_all)})
-        if ctxfmt:
+        if variant == 'natural':
+            rows = '\n'.join(
+                '%d | %s | %s | %s' % (
+                    x['n'], x['who'],
+                    x['ctx'], x['text'])
+                for x in chunk)
+        elif ctxfmt:
             rows = '\n'.join(
                 '%d | %s | %d | %.1f | %s | %s' % (
                     x['n'], x['who'],

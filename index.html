@@ -935,7 +935,7 @@ function applyMarks(r,st){let c=0,s=0,un=0;snap();
   say('MARKS from the notebook: close-ups on '+c+' lines ('+un+' unsure, shown orange) | shot-change marks inside lines: '+s+' | cuts found in the video: '+(r.cuts||0)+'. Your own labels are kept. Not saved yet: use Save to Drive.');}
 function applyLip(Lp){let k=0;Object.keys(Lp||{}).forEach(w=>{if(!(w in lip)){lip[w]=Lp[w];k++;}});if(k){dirty=true;persist();build();select(sel>=0?sel:0);}say('LIP SOUNDS from the notebook: '+k+' new words (your own edits are kept).');}
 function applyTranslation(T,A){let k=0,kd=0;snap();const alt={};(A||[]).forEach(o=>{alt[o.n]=o.basque;});
-  (T||[]).forEach(o=>{const L=lines[(+o.n)-1];if(L&&(L.eu||'').trim()&&o.basque){L.eudraft=String(o.basque).replace(/\s+/g,' ').trim();kd++;return;}if(L&&!(L.eu||'').trim()&&o.basque){L.eu=String(o.basque).replace(/\s+/g,' ').trim();L.eudraft=alt[o.n]?String(alt[o.n]).replace(/\s+/g,' ').trim():L.eu;L.eucarried=false;k++;}});
+  (T||[]).forEach(o=>{const L=lines[(+o.n)-1];if(L&&trRedo&&(L.eu||'').trim()&&o.basque){L.eudraft=L.eu;L.eu=String(o.basque).replace(/\s+/g,' ').trim();L.eucarried=false;k++;return;}if(L&&(L.eu||'').trim()&&o.basque){L.eudraft=String(o.basque).replace(/\s+/g,' ').trim();kd++;return;}if(L&&!(L.eu||'').trim()&&o.basque){L.eu=String(o.basque).replace(/\s+/g,' ').trim();L.eudraft=alt[o.n]?String(alt[o.n]).replace(/\s+/g,' ').trim():L.eu;L.eucarried=false;k++;}});
   if(!k&&!kd){say('The notebook sent no translation.');return;}
   if(kd)say('Lines that already had Basque were NOT changed: '+kd+' new machine versions are in their Machine draft box (Translation tab).');if(!k){dirty=true;persist();build();select(sel>=0?sel:0);return;}
   dirty=true;persist();build();select(sel>=0?sel:0);
@@ -949,14 +949,15 @@ function applyAutoLines(L){
   say('LINES from the notebook: '+lines.length+' lines | pause marks '+lines.reduce((a,l)=>a+l.marks.length,0)+' | speakers '+Array.from(new Set(lines.map(l=>l.who))).join(', ')+'. Open the Lines tab to read them. Not saved yet: use Save to Drive.');}
 function bkBody(n){const t=gdFolders().temp;if(!t){say('The temp folder is not chosen: this backup copy will sit next to the original. Choose it in Drive settings.');return {name:n};}return {name:n,parents:[t.id]};}
 const SEND_TRANSLATE=true;let trArm=0;
-let jobBusy=false;
+let jobBusy=false,trRedo=false;
 async function jobRun(){
   if(jobBusy){say('A job is already waiting for the notebook.');return;}
   if(!meta||meta.mode!=='auto'){say('Create an Automatic project first.');return;}
   const pf=gdFolders().temp;if(!pf){say('Choose the temp folder in Drive settings first (the temp folder inside basque-dubbing): job files and backups go there, so projects/ keeps only the project files.');return;}
   jobBusy=true;
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
-    const needLines=!lines.length,ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),need=ctx.filter(x=>!x.eu).map(x=>x.n);
+    const needLines=!lines.length,ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),redo=$('trmode').value==='all',need=ctx.filter(x=>redo||!x.eu).map(x=>x.n);
+    trRedo=redo;
     ctx.forEach(x=>{delete x.eu;});
     const st0=meta.steps||{},doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(((st0.marks||st0.cu)&&lines.some(l=>!l.cu))?['marks']:[]).concat((st0.lip&&!Object.keys(lip).length)?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]);
     if(doList.indexOf('translate')>=0&&Date.now()-trArm>12000){trArm=Date.now();jobBusy=false;say('This run SENDS the English text of '+(need.length||'all the')+' lines to Google (one request per 40 lines; free tier: Google may use it and people may read it). To send, tap Run > Automatic again within 12 s.');return;}
