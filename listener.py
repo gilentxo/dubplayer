@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N27 whole chain'
+VERSION = 'N28 rubberband'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1238,12 +1238,19 @@ def run_voices(job, rp, t_all, translated, made=None):
         f = len(a) / SR / room
         if f > 1.01:
             chain, r = [], f
-            while r > 2:
-                chain.append('atempo=2.0')
-                r /= 2
-            chain.append('atempo=%.3f' % r)
-            a = pcm(x['wav'], SR, 1,
-                    trim + ',' + ','.join(chain))
+            if f > 1.25:
+                # keeps the voice's character at higher speeds
+                chain = ['rubberband=tempo=%.3f:formant=preserved'
+                         ':transients=mixed:pitchq=quality' % f]
+            else:
+                chain.append('atempo=%.3f' % r)
+            try:
+                a = pcm(x['wav'], SR, 1,
+                        trim + ',' + ','.join(chain))
+            except subprocess.CalledProcessError:
+                print('rubberband not available, using atempo')
+                a = pcm(x['wav'], SR, 1,
+                        trim + ',atempo=%.3f' % min(f, 2.0))
         if f > 1.25:
             fast.append('line %d x%.2f' % (x['n'], f))
         p = int(x['start'] * SR)
