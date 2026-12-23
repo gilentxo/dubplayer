@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N30 pronunciation'
+VERSION = 'N31 original sounds'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1133,6 +1133,8 @@ def clean_wav(path):
 def spoken(text, opt):
     # only the copy sent to the voice is respelled
     import re
+    # marks in (brackets) are never read aloud
+    text = re.sub(r'\([^)]*\)', '', text).strip()
     for row in str(opt.get('say') or '').splitlines():
         if '=' not in row:
             continue
@@ -1159,7 +1161,7 @@ def run_voices(job, rp, t_all, translated, made=None):
         dict(l, n=i + 1) for i, l in enumerate(made or [])]
     for x in ctx:
         eu = new.get(x['n']) or x.get('eu')
-        if eu:
+        if eu and spoken(eu, {'jy': False}):
             L.append(dict(x, eu=eu))
     L.sort(key=lambda x: x['start'])
     folder = B + 'audio/%s/tts/' % proj
@@ -1255,11 +1257,15 @@ def run_voices(job, rp, t_all, translated, made=None):
                 x['n'], t - x['start']))
             x['start'] = t + 0.12
     print('start moved later:', moved or 'none')
+    keep = job.get('keep') or []
     fast = []
     for i, x in enumerate(L):
         a = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1].get('slot', L[i + 1]['start']) if i + 1 < len(L)
                else len(mix) / SR)
+        # end before a kept sound that comes after the line
+        nxt = min([nxt] + [k['start'] for k in keep
+                           if k['start'] >= x['end'] - 0.05])
         room = max(nxt - x['start'],
                    x['end'] - x['start'], 0.3)
         f = len(a) / SR / room
@@ -1287,6 +1293,16 @@ def run_voices(job, rp, t_all, translated, made=None):
             a[:k] *= ramp
             a[-k:] *= ramp[::-1]
         mix[p:p + n] += a * 0.9
+    for k in keep:
+        p = int(k['start'] * SR)
+        a = orig[p:int(k['end'] * SR)]
+        a = a[:max(0, len(mix) - p)].copy()
+        f = min(len(a) // 2, int(SR * 0.03))
+        if f:
+            a[:f] *= np.linspace(0, 1, f)
+            a[-f:] *= np.linspace(1, 0, f)
+        mix[p:p + len(a)] += a[:, None]
+        print('original sound kept: line', k['n'])
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
     subprocess.run(

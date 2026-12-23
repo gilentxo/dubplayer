@@ -669,7 +669,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 23-Dec voice 49');
+say('page version: 23-Dec sounds 50');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -962,7 +962,7 @@ async function jobRun(kind){
   const pf=gdFolders().temp;if(!pf){say('Choose the temp folder in Drive settings first (the temp folder inside basque-dubbing): job files and backups go there, so projects/ keeps only the project files.');return;}
   jobBusy=true;
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
-    const st0=meta.steps||{},needLines=!lines.length&&(kind==='auto'||(kind==='manual'&&!!st0.lines)),ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text),redo=$('trmode').value==='all',need=ctx.filter(x=>redo||!x.eu).map(x=>x.n);
+    const st0=meta.steps||{},needLines=!lines.length&&(kind==='auto'||(kind==='manual'&&!!st0.lines)),ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text||x.eu),redo=$('trmode').value==='all',need=ctx.filter(x=>redo||!x.eu).map(x=>x.n);
     trRedo=redo;
     ctx.forEach(x=>{x.gen=lines[x.n-1].gen||'';});
     let doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(((st0.marks||st0.cu)&&(needLines||lines.some(l=>!l.cu)))?['marks']:[]).concat((st0.lip&&!Object.keys(lip).length)?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]).concat(['voices']);
@@ -974,12 +974,12 @@ async function jobRun(kind){
     if(doList.includes('voices'))sends.push('the Basque text (to make the voices)');
     if(sends.length&&(armKind!==kind||Date.now()-trArm>600000)){
       trArm=Date.now();armKind=kind;jobBusy=false;
-      const no=lines.map((l,i)=>(l.eu||'').trim()?0:i+1).filter(Boolean);
-      const msg='This sends to Google: '+sends.join('; ')+'. '+(kind==='dub'&&no.length?'Lines with NO Basque (they will be silent): '+no.join(', ')+'. ':'')+'To go on, '+(kind==='dub'?'tap Make dub':'tap Run > '+(kind==='manual'?'Manual':'Automatic'))+' again within 10 minutes.';
+      const kept=soundLines().map(k=>k.n),no=lines.map((l,i)=>(l.eu||'').trim()||kept.includes(i+1)?0:i+1).filter(Boolean);
+      const msg='This sends to Google: '+sends.join('; ')+'. '+(kind==='dub'?(kept.length?'Original sound kept on line(s) '+kept.join(', ')+'. ':'')+sayCheck()+' ':'')+(kind==='dub'&&no.length?'Lines with NO Basque (they will be silent): '+no.join(', ')+'. ':'')+'To go on, '+(kind==='dub'?'tap Make dub':'tap Run > '+(kind==='manual'?'Manual':'Automatic'))+' again within 10 minutes.';
       say(msg);if(kind==='dub')$('mkinfo').textContent=msg;return;}
     trArm=0;armKind='';
     if(kind==='dub'){$('newdub').style.display='none';$('mkinfo').textContent='Making the dub. Keep this page open.';}
-    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'natural',title:(meta.title||''),genre:(meta.genre||''),srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString(),tts:meta.tts||{}}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'natural',title:(meta.title||''),genre:(meta.genre||''),srt:(meta.srt&&meta.srt.name)||null,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString(),tts:meta.tts||{},keep:soundLines()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_'+J.tag+'_result.json');
@@ -1014,6 +1014,13 @@ async function dubReady(){
   const t='Dub made. Tap Load new dub and pick '+meta.name+'_dub.m4a in the output folder.';$('mkinfo').textContent=t;say(t);}
 function dubShort(r){const t='Dub NOT finished. Lines still without a voice: '+r.voices_missing.join(', ')+'. '+String(r.voices_why||'').slice(0,160)+' Voices already made are kept: run the launcher cell and tap Make dub again.';$('mkinfo').textContent=t;say(t);}
 $('mkdub').onclick=()=>jobRun('dub');
+const SOUNDS=/\((BARRE|NEGAR|HASPERENA|EZTULA|GARRASIA|AD LIB|DOMINISTIKU)\)/;
+function soundLines(){return lines.map((l,i)=>({n:i+1,start:+l.start,end:+l.end,has:!(l.eu||'').replace(/\([^)]*\)/g,'').trim()&&((l.marks||[]).concat(l.eumarks||[]).some(m=>SOUNDS.test(m.mark))||SOUNDS.test(l.eu||''))})).filter(k=>k.has).map(k=>({n:k.n,start:k.start,end:k.end}));}
+function sayCheck(){const out=[];$('vSay').value.split('\n').map(r=>r.trim()).filter(Boolean).forEach(r=>{const p=r.split('='),a=p[0].trim();
+  if(p.length<2||!a||!p.slice(1).join('=').trim()){out.push('NOT USED (no "word = how"): '+r);return;}
+  const re=new RegExp('(?<![\\p{L}\\p{N}_])'+a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}_])','iu');
+  const on=lines.map((l,i)=>re.test(l.eu||'')?i+1:0).filter(Boolean);out.push(on.length?'"'+a+'" is respelled on line(s) '+on.join(', ')+'.':'NOT USED (no line has the exact word): '+a);});return out.join(' ');}
+$('vSay').addEventListener('change',()=>{const t=sayCheck();if(t){say(t);$('mkinfo').textContent=t;}});
 ['vW','vM','vJ','vSay'].forEach(id=>$(id).addEventListener('change',()=>{if(!ensureMeta()){say('Open a project first.');return;}meta.tts={W:$('vW').value,M:$('vM').value,jy:$('vJ').checked,say:$('vSay').value};persist();}));
 $('newdub').onclick=()=>{const a=$('audsel');a.value='drive';a.onchange();};
 /* ===== Autosave (page 39) ===== */
