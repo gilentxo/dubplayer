@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N29 atempo again'
+VERSION = 'N30 pronunciation'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1130,6 +1130,25 @@ def clean_wav(path):
             return
         p += 8 + n + (n & 1)
 
+def spoken(text, opt):
+    # only the copy sent to the voice is respelled
+    import re
+    for row in str(opt.get('say') or '').splitlines():
+        if '=' not in row:
+            continue
+        a, b = [p.strip() for p in row.split('=', 1)]
+        if a and b:
+            text = re.sub(
+                r'(?<!\w)' + re.escape(a) + r'(?!\w)',
+                lambda m: b, text, flags=re.I)
+    if opt.get('jy', True):
+        parts = re.split(r'(/[^/]+/)', text)
+        text = ''.join(
+            p if re.fullmatch(r'/[^/]+/', p)
+            else p.replace('j', 'y').replace('J', 'Y')
+            for p in parts)
+    return text
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -1146,7 +1165,12 @@ def run_voices(job, rp, t_all, translated, made=None):
     folder = B + 'audio/%s/tts/' % proj
     os.makedirs(folder, exist_ok=True)
     pool = {'M': ['Charon', 'Puck', 'Orus', 'Fenrir'],
-            'W': ['Kore', 'Aoede', 'Leda', 'Zephyr']}
+            'W': ['Leda', 'Aoede', 'Zephyr', 'Kore']}
+    opt = job.get('tts') or {}
+    for g in pool:
+        if opt.get(g):
+            pool[g] = [opt[g]] + [
+                v for v in pool[g] if v != opt[g]]
     voices = {}
     for x in L:
         who = x.get('who') or 'P1'
@@ -1158,17 +1182,20 @@ def run_voices(job, rp, t_all, translated, made=None):
     missing = []
     for i, x in enumerate(L):
         v = voices[x.get('who') or 'P1']
+        x['say'] = spoken(x['eu'], opt)
         x['wav'] = folder + hashlib.sha1(
-            (v + '|' + x['eu']).encode()).hexdigest()[:12] + '.wav'
+            (v + '|' + x['say']).encode()).hexdigest()[:12] + '.wav'
         if os.path.exists(x['wav']):
             continue
         msg = 'voice %d of %d' % (i + 1, len(L))
         print(msg)
+        if x['say'] != x['eu']:
+            print('   sent as:', x['say'])
         write_json(rp, {
             'status': 'working', 'job_id': job['job_id'],
             'run': RUN_ID, 'step': 'voices', 'message': msg,
             'elapsed_s': round(time.time() - t_all)})
-        err = tts(x['eu'], v, x['wav'])
+        err = tts(x['say'], v, x['wav'])
         if err:
             missing = [y['n'] for y in L[i:]
                        if not os.path.exists(
