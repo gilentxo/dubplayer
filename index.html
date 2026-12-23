@@ -262,7 +262,7 @@ function commit(fn){if(sel<0)return;snap();const o=lines[sel];fn(o);persist();re
 function num(x){const n=parseFloat(String(x).replace(',','.'));return isFinite(n)?Math.max(0,n):null;}
 $('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>o.start=n);});
 $('e').addEventListener('change',()=>{const n=num($('e').value);if(n===null){select(sel);return;}commit(o=>o.end=n);});
-$('who').addEventListener('change',()=>commit(o=>o.who=$('who').value));
+$('who').addEventListener('change',()=>commit(o=>{o.who=$('who').value;const g=lines.find(x=>x!==o&&x.who===o.who&&x.gen);if(g)o.gen=g.gen;}));
 $('tx').addEventListener('change',()=>commit(o=>o.text=$('tx').value));
 $('s-').onclick=()=>commit(o=>o.start=Math.max(0,o.start-0.1));
 $('s+').onclick=()=>commit(o=>o.start=o.start+0.1);
@@ -272,11 +272,11 @@ $('snow').onclick=()=>{const t=v.currentTime;commit(o=>o.start=t);};
 $('enow').onclick=()=>{const t=v.currentTime;commit(o=>o.end=t);};
 $('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is no next line to merge with.';return;}
   snap();const a=lines[sel],b=lines[sel+1];a.start=Math.min(a.start,b.start);a.end=Math.max(a.end,b.end);const na=a.text.trim().split(/\s+/).filter(Boolean).length;a.marks=(a.marks||[]).concat((b.marks||[]).map(x=>({...x,pos:x.pos+na})));const bl=b.lipx||{};a.lipx=a.lipx||{};Object.keys(bl).forEach(p=>{a.lipx[+p+na]=bl[p];});a.text=(a.text.trim()+' '+b.text.trim()).trim();
-  if(!a.who)a.who=b.who;if(!a.cu)a.cu=b.cu;const nE=euWords(a.eu).length;const bx=b.euLipx||{};a.euLipx=a.euLipx||{};Object.keys(bx).forEach(p=>{a.euLipx[+p+nE]=bx[p];});a.eumarks=(a.eumarks||[]).concat((b.eumarks||[]).map(x=>({...x,pos:(x.pos===null||x.pos===undefined)?null:x.pos+nE})));a.eu=((a.eu||'').trim()+' '+(b.eu||'').trim()).trim();a.eudraft=((a.eudraft||'').trim()+' '+(b.eudraft||'').trim()).trim();lines.splice(sel+1,1);persist();build();select(sel);say('merged lines '+(sel+1)+' and '+(sel+2));};
+  if(!a.who)a.who=b.who;if(!a.gen)a.gen=b.gen;if(!a.cu)a.cu=b.cu;const nE=euWords(a.eu).length;const bx=b.euLipx||{};a.euLipx=a.euLipx||{};Object.keys(bx).forEach(p=>{a.euLipx[+p+nE]=bx[p];});a.eumarks=(a.eumarks||[]).concat((b.eumarks||[]).map(x=>({...x,pos:(x.pos===null||x.pos===undefined)?null:x.pos+nE})));a.eu=((a.eu||'').trim()+' '+(b.eu||'').trim()).trim();a.eudraft=((a.eudraft||'').trim()+' '+(b.eudraft||'').trim()).trim();lines.splice(sel+1,1);persist();build();select(sel);say('merged lines '+(sel+1)+' and '+(sel+2));};
 $('split').onclick=()=>{if(sel<0)return;const a=lines[sel],ta=$('tx'),k=ta.selectionStart,txt=ta.value;
   if(!(k>0&&k<txt.trim().length)){$('warn').textContent='Tap inside the text where the line should be cut, then press Split.';return;}
   snap();let t=v.currentTime;if(!(t>a.start+0.05&&t<a.end-0.05))t=(a.start+a.end)/2;
-  const first=txt.slice(0,k).trim(),n1=first.split(/\s+/).filter(Boolean).length,am=a.marks||[];const b={start:t,end:a.end,who:a.who,text:txt.slice(k).trim(),marks:am.filter(x=>x.pos>n1).map(x=>({...x,pos:x.pos-n1}))};a.marks=am.filter(x=>x.pos<=n1);a.end=t;a.text=first;const lx=a.lipx||{};a.lipx={};b.lipx={};Object.keys(lx).forEach(p=>{if(+p<n1)a.lipx[p]=lx[p];else b.lipx[+p-n1]=lx[p];});
+  const first=txt.slice(0,k).trim(),n1=first.split(/\s+/).filter(Boolean).length,am=a.marks||[];const b={start:t,end:a.end,who:a.who,gen:a.gen,text:txt.slice(k).trim(),marks:am.filter(x=>x.pos>n1).map(x=>({...x,pos:x.pos-n1}))};a.marks=am.filter(x=>x.pos<=n1);a.end=t;a.text=first;const lx=a.lipx||{};a.lipx={};b.lipx={};Object.keys(lx).forEach(p=>{if(+p<n1)a.lipx[p]=lx[p];else b.lipx[+p-n1]=lx[p];});
   if(a.cu)b.cu={...a.cu,sure:'no',flags:'line split',src:'auto'};if(a.eumarks){b.eumarks=a.eumarks.filter(x=>x.time!==''&&x.time>=t).map(x=>({...x,pos:null}));a.eumarks=a.eumarks.filter(x=>!(x.time!==''&&x.time>=t));}lines.splice(sel+1,0,b);persist();build();select(sel);say('split line '+(sel+1)+' at '+t.toFixed(2)+' s (video time if inside the line, else the middle)');if(a.eu)say('the Basque of this line stays on the first part; the second part has no Basque yet');};
 $('del').onclick=()=>{if(sel<0)return;if(!confirm_ok('del'))return;snap();lines.splice(sel,1);persist();const k=Math.min(sel,lines.length-1);build();select(k);};
 let armed='';function confirm_ok(k){if(armed===k){armed='';$('del').textContent='Delete';return true;}armed=k;$('del').textContent='Sure?';setTimeout(()=>{armed='';$('del').textContent='Delete';},3000);return false;}
@@ -557,6 +557,7 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     if(!d||!Array.isArray(d.lines)){say('ERROR: this is not a project file (it has no lines).');return;}
     lname=f.name;
     lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
+    lines.forEach(l=>{if(!l.gen&&l.who){const g=lines.find(x=>x.who===l.who&&x.gen);if(g)l.gen=g.gen;}});
     lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;window.dubRef=d.dub||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
     if(prjVideo)gdVideo=prjVideo;else if(gdVideo&&meta&&meta.video&&meta.video.name&&gdVideo.name!==meta.video.name)gdVideo=null;hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
@@ -669,7 +670,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 23-Dec sounds 50');
+say('page version: 24-Dec split 51');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
