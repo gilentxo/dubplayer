@@ -671,7 +671,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 24-Dec preview 53');
+say('page version: 24-Dec preview 54');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -935,10 +935,28 @@ let pvC=null,pvId='',pvCtx=null,pvNow=null,pvTurn=0;
 async function pvKeep(c){pvC=c;pvId=clipId();if(!idb)await idbOpen();await idbPut('clips|'+pvId,c);}
 function pvEnd(){const p=pvNow;if(!p)return;pvNow=null;clearInterval(p.t);p.src.forEach(s=>{try{s.stop();}catch(e){}});v.pause();setMute(p.muted);if(p.aud==='dub'){$('audsel').value='dub';$('audsel').onchange();}}
 function pvLine(c,used){let best=null;lines.forEach(l=>{if(used.has(l)||(l.eu||'').trim()!==c.eu.trim())return;if(!best||Math.abs(l.start-c.at)<Math.abs(best.start-c.at))best=l;});if(best)used.add(best);return best;}
+async function pvList(){if(pvId!==clipId()){pvC=await idbGet('clips|'+clipId());pvId=clipId();}
+  const used=new Set(),list=[];for(const c of pvC||[]){const L=pvLine(c,used);if(!L)continue;if(!c.buf){const u=Uint8Array.from(atob(c.wav),x=>x.charCodeAt(0));Object.defineProperty(c,'buf',{value:await pvCtx.decodeAudioData(u.buffer),enumerable:false});}list.push({at:L.start,was:c.at,buf:c.buf,line:L});}
+  return list;}
+/* Audio Dub with changed times: play each line voice at its card time */
+let lvSrc=[],lvTurn=0,lvTold=false;
+function pvAC(){if(!pvCtx){const AC=window.AudioContext||window.webkitAudioContext;pvCtx=new AC();}if(pvCtx.state==='suspended')pvCtx.resume();}
+addEventListener('pointerdown',pvAC,true);
+function lvStop(){lvTurn++;lvSrc.forEach(x=>{try{x.stop();}catch(e){}});lvSrc=[];}
+async function lvStart(){lvStop();const turn=lvTurn,d=window.dubEl;if(d)d.muted=false;
+  if($('audsel').value!=='dub'||v.paused||pvNow||recObj||playA)return;pvAC();
+  const list=await pvList();if(turn!==lvTurn||v.paused)return;
+  if(!pvC){if(!lvTold){lvTold=true;say('Preview: the page has no line voices, so this is the old dub with the old times. Colab must show N33 preview when you make the dub.');}return;}
+  const moved=list.length<pvC.length||list.some(x=>Math.abs(x.at-x.was)>0.005);
+  if(!moved&&d&&d.src)return;
+  if(d)d.muted=true;const now=v.currentTime;
+  list.forEach(x=>{const s=pvCtx.createBufferSource();s.buffer=x.buf;s.connect(pvCtx.destination);const w=x.at-now;if(w>=0)s.start(pvCtx.currentTime+w);else if(-w<x.buf.duration)s.start(0,-w);else return;lvSrc.push(s);});}
+v.addEventListener('playing',lvStart);v.addEventListener('seeked',lvStart);
+['pause','waiting','seeking','ended'].forEach(e=>v.addEventListener(e,lvStop));
+$('audsel').addEventListener('change',lvStart);
 async function pvPlay(){const l=lines[sel];if(!l||recObj||playA||!v.getAttribute('src'))return;const turn=++pvTurn;pvEnd();
   const AC=window.AudioContext||window.webkitAudioContext;if(!pvCtx)pvCtx=new AC();pvCtx.resume();
-  try{if(pvId!==clipId()){pvC=await idbGet('clips|'+clipId());pvId=clipId();}
-    const used=new Set(),list=[];for(const c of pvC||[]){const L=pvLine(c,used);if(!L)continue;if(!c.buf){const u=Uint8Array.from(atob(c.wav),x=>x.charCodeAt(0));Object.defineProperty(c,'buf',{value:await pvCtx.decodeAudioData(u.buffer),enumerable:false});}list.push({at:L.start,buf:c.buf,line:L});}
+  try{const list=await pvList();
     const mine=list.find(x=>x.line===l);if(!mine)say('Preview: no voice for this line yet (tap Make dub once, or its text changed). Playing the picture with the original sound.');
     const bg=mine?await bgPrep(pvCtx):null;if(turn!==pvTurn)return;
     const aud=$('audsel').value;if(aud!=='en'){$('audsel').value='en';$('audsel').onchange();}
@@ -1197,13 +1215,13 @@ addEventListener('resize',()=>{if(tb.style.display!=='none')document.documentEle
 })();
 </script><script>
 (function(){
-var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;
+var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;window.dubEl=d;
 var cur='dub';
 function use(x){on=x&&!!d.src;sel.value=on?cur:'en';v.muted=on;if(!on){d.pause();return}d.currentTime=v.currentTime;d.playbackRate=v.playbackRate;if(!v.paused)d.play().catch(function(){})}
 async function drive(){use(false);try{var x=await gdPick(false,'file','_dub');if(!x.length)return;var b=await gdGet(x[0].id);window.dubRef={id:x[0].id,name:x[0].name};persist();await keep(b);play(b)}catch(e){gdErr(e)}}
 function play(b,kind){cur=kind||'dub';d.src=URL.createObjectURL(b);d.onloadedmetadata=function(){use(true)}}
 async function keep(b){if(!idb)await idbOpen();await idbPut('dub|'+clipId(),b)}
-async function saved(){use(false);cur='dub';try{if(!idb)await idbOpen();var k='dub|'+clipId(),r=(await idbAll(k)).filter(function(x){return x[0]===k})[0];if(r){play(r[1]);return}if(window.dubRef){var b=await gdGet(window.dubRef.id);await keep(b);play(b);return}f.click()}catch(e){gdErr(e)}}
+async function saved(){use(false);cur='dub';try{if(!idb)await idbOpen();var k='dub|'+clipId(),r=(await idbAll(k)).filter(function(x){return x[0]===k})[0];if(r){play(r[1]);return}if(window.dubRef){var b=await gdGet(window.dubRef.id);await keep(b);play(b);return}if(await idbGet('clips|'+clipId())){v.muted=true;sel.value='dub';lvStart();return}f.click()}catch(e){gdErr(e)}}
 async function takes(){use(false);try{if(recObj){say('Stop the recording first.');return}await recLoad();var T=takesCalc(),full=null,sr=0;
  for(var i=0;i<T.length;i++){if(!rec[i]||!rec[i].parts.length)continue;var m=await mixTake(i,T[i]);if(!full){sr=m.sr;full=new Float32Array(Math.ceil(Math.max(v.duration||0,T[T.length-1].end+1)*sr))}var o=Math.round(T[i].start*sr);for(var s=0;s<m.buf.length&&o+s<full.length;s++)full[o+s]+=m.buf[s]}
  if(!full){say('No takes recorded yet.');return}play(wavBlob(full,sr),'rec')}catch(e){say('cannot play the recordings: '+(e&&e.message?e.message:e))}}
