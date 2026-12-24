@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N31 original sounds'
+VERSION = 'N32 hand times'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1228,7 +1228,10 @@ def run_voices(job, rp, t_all, translated, made=None):
 
     moved = []
     for x in L:
+        x['card'] = x['start']
         clean_wav(x['wav'])
+        if x.get('hand'):
+            continue   # a time set by hand never moves
         # never start before the original speaker does
         t = x['start']
         while t < x['start'] + 3 and t < x['end'] \
@@ -1248,6 +1251,8 @@ def run_voices(job, rp, t_all, translated, made=None):
         return len(g) and float(np.sqrt(np.mean(g * g))) > 0.02
 
     for x in L:
+        if x.get('hand'):
+            continue
         t = x['start']
         while t < x['end'] - 0.25 and not speech(t):
             t += 0.02
@@ -1318,7 +1323,10 @@ def run_voices(job, rp, t_all, translated, made=None):
         check=True)
     print('DUBBED VIDEO:', out)
     print('sped up a lot:', fast or 'none')
-    return {'dub': out, 'sped_up': fast}
+    starts = [{'n': x['n'], 'from': x['card'],
+               'to': round(x['start'], 3)} for x in L
+              if abs(x['start'] - x['card']) > 0.005]
+    return {'dub': out, 'sped_up': fast, 'starts': starts}
 
 def handle(job, rp):
     act = job.get('action')

@@ -260,15 +260,15 @@ function checkWarn(){const l=lines[sel];let w='';if(!l)return;
 function resort(obj){lines.sort((a,b)=>a.start-b.start);sel=lines.indexOf(obj);build();select(sel);}
 function commit(fn){if(sel<0)return;snap();const o=lines[sel];fn(o);persist();resort(o);}
 function num(x){const n=parseFloat(String(x).replace(',','.'));return isFinite(n)?Math.max(0,n):null;}
-$('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>o.start=n);});
+$('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>{o.start=n;o.st='hand';});});
 $('e').addEventListener('change',()=>{const n=num($('e').value);if(n===null){select(sel);return;}commit(o=>o.end=n);});
 $('who').addEventListener('change',()=>commit(o=>{o.who=$('who').value;const g=lines.find(x=>x!==o&&x.who===o.who&&x.gen);if(g)o.gen=g.gen;}));
 $('tx').addEventListener('change',()=>commit(o=>o.text=$('tx').value));
-$('s-').onclick=()=>commit(o=>o.start=Math.max(0,o.start-0.1));
-$('s+').onclick=()=>commit(o=>o.start=o.start+0.1);
+$('s-').onclick=()=>commit(o=>{o.start=Math.max(0,o.start-0.1);o.st='hand';});
+$('s+').onclick=()=>commit(o=>{o.start=o.start+0.1;o.st='hand';});
 $('e-').onclick=()=>commit(o=>o.end=Math.max(0,o.end-0.1));
 $('e+').onclick=()=>commit(o=>o.end=o.end+0.1);
-$('snow').onclick=()=>{const t=v.currentTime;commit(o=>o.start=t);};
+$('snow').onclick=()=>{const t=v.currentTime;commit(o=>{o.start=t;o.st='hand';});};
 $('enow').onclick=()=>{const t=v.currentTime;commit(o=>o.end=t);};
 $('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is no next line to merge with.';return;}
   snap();const a=lines[sel],b=lines[sel+1];a.start=Math.min(a.start,b.start);a.end=Math.max(a.end,b.end);const na=a.text.trim().split(/\s+/).filter(Boolean).length;a.marks=(a.marks||[]).concat((b.marks||[]).map(x=>({...x,pos:x.pos+na})));const bl=b.lipx||{};a.lipx=a.lipx||{};Object.keys(bl).forEach(p=>{a.lipx[+p+na]=bl[p];});a.text=(a.text.trim()+' '+b.text.trim()).trim();
@@ -276,11 +276,11 @@ $('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is
 $('split').onclick=()=>{if(sel<0)return;const a=lines[sel],ta=$('tx'),k=ta.selectionStart,txt=ta.value;
   if(!(k>0&&k<txt.trim().length)){$('warn').textContent='Tap inside the text where the line should be cut, then press Split.';return;}
   snap();let t=v.currentTime;if(!(t>a.start+0.05&&t<a.end-0.05))t=(a.start+a.end)/2;
-  const first=txt.slice(0,k).trim(),n1=first.split(/\s+/).filter(Boolean).length,am=a.marks||[];const b={start:t,end:a.end,who:a.who,gen:a.gen,text:txt.slice(k).trim(),marks:am.filter(x=>x.pos>n1).map(x=>({...x,pos:x.pos-n1}))};a.marks=am.filter(x=>x.pos<=n1);a.end=t;a.text=first;const lx=a.lipx||{};a.lipx={};b.lipx={};Object.keys(lx).forEach(p=>{if(+p<n1)a.lipx[p]=lx[p];else b.lipx[+p-n1]=lx[p];});
+  const first=txt.slice(0,k).trim(),n1=first.split(/\s+/).filter(Boolean).length,am=a.marks||[];const b={start:t,st:'hand',end:a.end,who:a.who,gen:a.gen,text:txt.slice(k).trim(),marks:am.filter(x=>x.pos>n1).map(x=>({...x,pos:x.pos-n1}))};a.marks=am.filter(x=>x.pos<=n1);a.end=t;a.text=first;const lx=a.lipx||{};a.lipx={};b.lipx={};Object.keys(lx).forEach(p=>{if(+p<n1)a.lipx[p]=lx[p];else b.lipx[+p-n1]=lx[p];});
   if(a.cu)b.cu={...a.cu,sure:'no',flags:'line split',src:'auto'};if(a.eumarks){b.eumarks=a.eumarks.filter(x=>x.time!==''&&x.time>=t).map(x=>({...x,pos:null}));a.eumarks=a.eumarks.filter(x=>!(x.time!==''&&x.time>=t));}lines.splice(sel+1,0,b);persist();build();select(sel);say('split line '+(sel+1)+' at '+t.toFixed(2)+' s (video time if inside the line, else the middle)');if(a.eu)say('the Basque of this line stays on the first part; the second part has no Basque yet');};
 $('del').onclick=()=>{if(sel<0)return;if(!confirm_ok('del'))return;snap();lines.splice(sel,1);persist();const k=Math.min(sel,lines.length-1);build();select(k);};
 let armed='';function confirm_ok(k){if(armed===k){armed='';$('del').textContent='Delete';return true;}armed=k;$('del').textContent='Sure?';setTimeout(()=>{armed='';$('del').textContent='Delete';},3000);return false;}
-$('add').onclick=()=>{if(!lines.length&&!vname){}snap();const t=v.currentTime,o={start:t,end:t+2,who:'',text:''};lines.push(o);persist();resort(o);};
+$('add').onclick=()=>{if(!lines.length&&!vname){}snap();const t=v.currentTime,o={start:t,st:'hand',end:t+2,who:'',text:''};lines.push(o);persist();resort(o);};
 $('undo').onclick=()=>{if(!hist.length){say('nothing to undo');return;}const h0=JSON.parse(hist.pop());lines=h0.L;lip=h0.P;euLip=h0.Q||{};persist();sel=Math.min(sel,lines.length-1);build();select(sel);};
 function q(s){s=String(s);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
 function toCsv(){return 'line,start,end,speaker,text\n'+lines.map((l,i)=>[i+1,l.start.toFixed(3),l.end.toFixed(3),q(l.who||''),q(l.text.replace(/\s+/g,' ').trim())].join(',')).join('\n')+'\n';}
@@ -350,7 +350,7 @@ function parseLines(name,t){
 $('fv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;vname=f.name;
   say('video chosen: '+f.name+' | '+(f.size/1e6).toFixed(1)+' MB');v.src=URL.createObjectURL(f);});
 $('fl').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;lname=f.name;
-  f.text().then(t=>{const L=parseLines(f.name,t);if(!L.length)return;lines=L.sort((a,b)=>a.start-b.start);hist=[];sel=-1;dirty=false;build();select(0);say('lines loaded: '+lines.length+' from '+f.name);});});
+  f.text().then(t=>{const L=parseLines(f.name,t);if(!L.length)return;lines=L.sort((a,b)=>a.start-b.start);lines.forEach(l=>l.st='auto');hist=[];sel=-1;dirty=false;build();select(0);say('lines loaded: '+lines.length+' from '+f.name);});});
 $('fm').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   if(!lines.length){say('Load the lines first, then the marks.');return;}
   f.text().then(t=>{const rows=csvRows(t.replace(/^\uFEFF/,'')),h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
@@ -558,6 +558,7 @@ $('fprj').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     lname=f.name;
     lines=d.lines.map(l=>({...l,start:+l.start,end:+l.end,who:l.who||'',text:l.text||'',marks:l.marks||[],eumarks:l.eumarks||[],eu:l.eu||''})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
     lines.forEach(l=>{if(!l.gen&&l.who){const g=lines.find(x=>x.who===l.who&&x.gen);if(g)l.gen=g.gen;}});
+    lines.forEach(l=>{if(!l.st)l.st='hand';});
     lip=d.lip||{};euLip=d.euLip||{};extra=d.extra||[];meta=d.meta||null;window.dubRef=d.dub||null;prjVideo=(d.video&&d.video.id)?{id:String(d.video.id),name:String(d.video.name||'')}:null;
     if(prjVideo)gdVideo=prjVideo;else if(gdVideo&&meta&&meta.video&&meta.video.name&&gdVideo.name!==meta.video.name)gdVideo=null;hist=[];sel=-1;dirty=false;trRaw=null;
     lines.forEach(l=>{if(!l.eucarried&&(l.marks||[]).length){l.eucarried=true;trSuggest(l);}});
@@ -670,7 +671,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 24-Dec split 51');
+say('page version: 24-Dec starts 52');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -882,7 +883,7 @@ $('cpcreate').onclick=async()=>{
     video:{name:vname,size:cpSize,dur:isFinite(v.duration)?+v.duration.toFixed(2):null,w:v.videoWidth,h:v.videoHeight},
     srt:cpF.srt?(cpRef.srt||{name:cpF.srt.name}):null,translation:cpF.tr?(cpRef.tr||{name:cpF.tr.name}):null};
   if(cpF.srt){try{const L=parseLines(cpF.srt.name,await cpF.srt.text()).map(l=>({start:l.start,end:l.end,who:'',text:String(l.text||'').replace(/<[^>]*>|\{[^}]*\}/g,'').replace(/\s+/g,' ').trim()})).filter(l=>l.text);
-    lines=L.sort((a,b)=>a.start-b.start);}catch(e){say('The .srt could not be read: '+e);}}
+    lines=L.sort((a,b)=>a.start-b.start);lines.forEach(l=>l.st='auto');}catch(e){say('The .srt could not be read: '+e);}}
   dirty=true;build();select(lines.length?0:-1);
   if(cpF.tr){if(lines.length)gdFeed($('fb'),cpF.tr);else say('The translation file waits for lines: it needs the .srt, or the lines made later.');}
   cpApply();persist();
@@ -929,6 +930,8 @@ async function nbEnsure(){const pf=gdFolders().temp;if(!pf){say('Choose the temp
   if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_'+J.tag+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_'+J.tag+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
+function applyStarts(S){const done=[];snap();(S||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||L.st==='hand'||Math.abs(L.start-o.from)>0.005)return;L.start=+o.to;done.push('line '+o.n+': '+(+o.from).toFixed(2)+' to '+(+o.to).toFixed(2)+' s');});
+  if(!done.length)return;persist();build();select(sel>=0?sel:0);say('START TIMES moved to match the speech (check them): '+done.join(', ')+'.');}
 function applyMarks(r,st){let c=0,s=0,un=0;snap();
   if(st.cu!==false)(r.cu||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||(L.cu&&L.cu.src==='you'))return;L.cu={tier:o.tier||'?',src:'auto',size:String(o.size===undefined?'':o.size),face:String(o.face),sure:o.sure,flags:o.flags||'',sugg:o.tier||'?'};c++;if(o.sure==='no')un++;});
   if(st.marks!==false)(r.shots||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L)return;L.marks=L.marks||[];const t=parseFloat(o.time);
@@ -947,7 +950,7 @@ function applyAutoLines(L){
   if(!Array.isArray(L)||!L.length){say('The notebook made no lines.');return;}
   if(lines.length){say('Your project already has lines: the notebook lines were NOT applied. Yours are kept.');return;}
   snap();
-  lines=L.map(l=>({start:+l.start,end:+l.end,who:l.who||'',gen:l.gen||'',text:l.text||'',marks:l.marks||[],eu:'',eumarks:[],eucarried:false})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
+  lines=L.map(l=>({st:'auto',start:+l.start,end:+l.end,who:l.who||'',gen:l.gen||'',text:l.text||'',marks:l.marks||[],eu:'',eumarks:[],eucarried:false})).filter(l=>isFinite(l.start)&&isFinite(l.end)).sort((a,b)=>a.start-b.start);
   sel=-1;dirty=true;build();select(0);persist();
   say('LINES from the notebook: '+lines.length+' lines | pause marks '+lines.reduce((a,l)=>a+l.marks.length,0)+' | speakers '+Array.from(new Set(lines.map(l=>l.who))).join(', ')+'. Open the Lines tab to read them. Not saved yet: use Save to Drive.');}
 function bkBody(n){const t=gdFolders().temp;if(!t){say('The temp folder is not chosen: this backup copy will sit next to the original. Choose it in Drive settings.');return {name:n};}return {name:n,parents:[t.id]};}
@@ -965,7 +968,7 @@ async function jobRun(kind){
   try{await gdReady();await gdToken();if(!(await nbEnsure())){jobBusy=false;return;}
     const st0=meta.steps||{},needLines=!lines.length&&(kind==='auto'||(kind==='manual'&&!!st0.lines)),ctx=lines.map((l,i)=>({n:i+1,who:l.who||'',start:+l.start,end:+l.end,text:(l.text||'').replace(/\s+/g,' ').trim(),eu:(l.eu||'').trim(),marks:(l.marks||[]).map(m=>({pos:m.pos,mark:m.mark,time:m.time}))})).filter(x=>x.text||x.eu),redo=$('trmode').value==='all',need=ctx.filter(x=>redo||!x.eu).map(x=>x.n);
     trRedo=redo;
-    ctx.forEach(x=>{x.gen=lines[x.n-1].gen||'';});
+    ctx.forEach(x=>{x.gen=lines[x.n-1].gen||'';x.hand=lines[x.n-1].st==='hand';});
     let doList=['prepare'].concat((needLines&&st0.lines)?['lines']:[]).concat(((st0.marks||st0.cu)&&(needLines||lines.some(l=>!l.cu)))?['marks']:[]).concat((st0.lip&&!Object.keys(lip).length)?['lipsounds']:[]).concat((SEND_TRANSLATE&&st0.tr&&(need.length||needLines))?['translate']:[]).concat(['voices']);
     if(kind==='manual')doList=doList.filter(x=>x!=='voices');
     if(kind==='dub')doList=['prepare','voices'];
@@ -995,7 +998,7 @@ async function jobRun(kind){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.dub)await dubReady();else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.dub)await dubReady();else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
