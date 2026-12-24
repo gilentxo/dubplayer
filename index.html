@@ -260,15 +260,15 @@ function checkWarn(){const l=lines[sel];let w='';if(!l)return;
 function resort(obj){lines.sort((a,b)=>a.start-b.start);sel=lines.indexOf(obj);build();select(sel);}
 function commit(fn){if(sel<0)return;snap();const o=lines[sel];fn(o);persist();resort(o);}
 function num(x){const n=parseFloat(String(x).replace(',','.'));return isFinite(n)?Math.max(0,n):null;}
-$('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>{o.start=n;o.st='hand';});});
+$('s').addEventListener('change',()=>{const n=num($('s').value);if(n===null){select(sel);return;}commit(o=>{o.start=n;o.st='hand';});pvPlay();});
 $('e').addEventListener('change',()=>{const n=num($('e').value);if(n===null){select(sel);return;}commit(o=>o.end=n);});
 $('who').addEventListener('change',()=>commit(o=>{o.who=$('who').value;const g=lines.find(x=>x!==o&&x.who===o.who&&x.gen);if(g)o.gen=g.gen;}));
 $('tx').addEventListener('change',()=>commit(o=>o.text=$('tx').value));
-$('s-').onclick=()=>commit(o=>{o.start=Math.max(0,o.start-0.1);o.st='hand';});
-$('s+').onclick=()=>commit(o=>{o.start=o.start+0.1;o.st='hand';});
+$('s-').onclick=()=>{commit(o=>{o.start=Math.max(0,o.start-0.1);o.st='hand';});pvPlay();};
+$('s+').onclick=()=>{commit(o=>{o.start=o.start+0.1;o.st='hand';});pvPlay();};
 $('e-').onclick=()=>commit(o=>o.end=Math.max(0,o.end-0.1));
 $('e+').onclick=()=>commit(o=>o.end=o.end+0.1);
-$('snow').onclick=()=>{const t=v.currentTime;commit(o=>{o.start=t;o.st='hand';});};
+$('snow').onclick=()=>{const t=v.currentTime;commit(o=>{o.start=t;o.st='hand';});pvPlay();};
 $('enow').onclick=()=>{const t=v.currentTime;commit(o=>o.end=t);};
 $('merge').onclick=()=>{if(sel<0||!lines[sel+1]){$('warn').textContent='There is no next line to merge with.';return;}
   snap();const a=lines[sel],b=lines[sel+1];a.start=Math.min(a.start,b.start);a.end=Math.max(a.end,b.end);const na=a.text.trim().split(/\s+/).filter(Boolean).length;a.marks=(a.marks||[]).concat((b.marks||[]).map(x=>({...x,pos:x.pos+na})));const bl=b.lipx||{};a.lipx=a.lipx||{};Object.keys(bl).forEach(p=>{a.lipx[+p+na]=bl[p];});a.text=(a.text.trim()+' '+b.text.trim()).trim();
@@ -671,7 +671,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 24-Dec starts 52');
+say('page version: 24-Dec preview 53');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -930,6 +930,25 @@ async function nbEnsure(){const pf=gdFolders().temp;if(!pf){say('Choose the temp
   if(!J.beat){J.beat=await gdMultiCreate(meta.name+'_'+J.tag+'_beat.json',JSON.stringify({n:0,state:'waiting'}),pf.id);dirty=true;stat();say('Drive: made the heartbeat file '+meta.name+'_'+J.tag+'_beat.json (save the project to keep it).');}
   return true;}
 $('nbcheck').onclick=async()=>{if(!meta)return;try{if(await nbEnsure())nbStart();}catch(e){gdErr(e);}};
+/* preview of a nudged start: every line's own voice at its card time */
+let pvC=null,pvId='',pvCtx=null,pvNow=null,pvTurn=0;
+async function pvKeep(c){pvC=c;pvId=clipId();if(!idb)await idbOpen();await idbPut('clips|'+pvId,c);}
+function pvEnd(){const p=pvNow;if(!p)return;pvNow=null;clearInterval(p.t);p.src.forEach(s=>{try{s.stop();}catch(e){}});v.pause();setMute(p.muted);if(p.aud==='dub'){$('audsel').value='dub';$('audsel').onchange();}}
+function pvLine(c,used){let best=null;lines.forEach(l=>{if(used.has(l)||(l.eu||'').trim()!==c.eu.trim())return;if(!best||Math.abs(l.start-c.at)<Math.abs(best.start-c.at))best=l;});if(best)used.add(best);return best;}
+async function pvPlay(){const l=lines[sel];if(!l||recObj||playA||!v.getAttribute('src'))return;const turn=++pvTurn;pvEnd();
+  const AC=window.AudioContext||window.webkitAudioContext;if(!pvCtx)pvCtx=new AC();pvCtx.resume();
+  try{if(pvId!==clipId()){pvC=await idbGet('clips|'+clipId());pvId=clipId();}
+    const used=new Set(),list=[];for(const c of pvC||[]){const L=pvLine(c,used);if(!L)continue;if(!c.buf){const u=Uint8Array.from(atob(c.wav),x=>x.charCodeAt(0));Object.defineProperty(c,'buf',{value:await pvCtx.decodeAudioData(u.buffer),enumerable:false});}list.push({at:L.start,buf:c.buf,line:L});}
+    const mine=list.find(x=>x.line===l);if(!mine)say('Preview: no voice for this line yet (tap Make dub once, or its text changed). Playing the picture with the original sound.');
+    const bg=mine?await bgPrep(pvCtx):null;if(turn!==pvTurn)return;
+    const aud=$('audsel').value;if(aud!=='en'){$('audsel').value='en';$('audsel').onchange();}
+    const muted=v.muted,from=Math.max(0,l.start-0.7),to=(mine?Math.max(l.end,l.start+mine.buf.duration):l.end)+0.4;
+    if(mine)setMute(true);const p=pvNow={src:[],muted:muted,aud:aud,t:0};
+    v.currentTime=from;await v.play();if(pvNow!==p)return;
+    const now=v.currentTime,add=(buf,at)=>{const s=pvCtx.createBufferSource();s.buffer=buf;s.connect(pvCtx.destination);const d=at-now;if(d>=0)s.start(pvCtx.currentTime+d);else if(-d<buf.duration)s.start(0,-d);else return;p.src.push(s);};
+    if(mine){list.forEach(x=>{if(x.at<to)add(x.buf,x.at);});if(bg)add(bg,0);}
+    p.t=setInterval(()=>{if(v.paused||v.ended||v.currentTime>=to||v.currentTime<from-0.5)pvEnd();},40);
+  }catch(e){pvEnd();say('Preview failed: '+(e&&e.message?e.message:e));}}
 function applyStarts(S){const done=[];snap();(S||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||L.st==='hand'||Math.abs(L.start-o.from)>0.005)return;L.start=+o.to;done.push('line '+o.n+': '+(+o.from).toFixed(2)+' to '+(+o.to).toFixed(2)+' s');});
   if(!done.length)return;persist();build();select(sel>=0?sel:0);say('START TIMES moved to match the speech (check them): '+done.join(', ')+'.');}
 function applyMarks(r,st){let c=0,s=0,un=0;snap();
@@ -998,7 +1017,7 @@ async function jobRun(kind){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.dub)await dubReady();else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.clips)shown.clips='['+shown.clips.length+' line voices for preview]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.clips)await pvKeep(r.clips);if(r.dub){await dubReady();}else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}

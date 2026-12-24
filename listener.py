@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N32 hand times'
+VERSION = 'N33 preview'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1264,6 +1264,22 @@ def run_voices(job, rp, t_all, translated, made=None):
     print('start moved later:', moved or 'none')
     keep = job.get('keep') or []
     fast = []
+    clips = []   # each line's finished voice, for the page preview
+
+    def clip(n, eu, at, a):
+        import base64, io, wave
+        data = np.interp(
+            np.arange(0, len(a), 2), np.arange(len(a)), a)
+        b = io.BytesIO()
+        with wave.open(b, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(SR // 2)
+            w.writeframes((np.clip(data, -1, 1) * 32767)
+                          .astype('<i2').tobytes())
+        clips.append({'n': n, 'eu': eu, 'at': round(at, 3),
+                      'wav': base64.b64encode(b.getvalue()).decode()})
+
     for i, x in enumerate(L):
         a = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1].get('slot', L[i + 1]['start']) if i + 1 < len(L)
@@ -1298,6 +1314,8 @@ def run_voices(job, rp, t_all, translated, made=None):
             a[:k] *= ramp
             a[-k:] *= ramp[::-1]
         mix[p:p + n] += a * 0.9
+        if n:
+            clip(x['n'], x['eu'], x['start'], a[:, 0] * 0.9)
     for k in keep:
         p = int(k['start'] * SR)
         a = orig[p:int(k['end'] * SR)]
@@ -1307,6 +1325,8 @@ def run_voices(job, rp, t_all, translated, made=None):
             a[:f] *= np.linspace(0, 1, f)
             a[-f:] *= np.linspace(1, 0, f)
         mix[p:p + len(a)] += a[:, None]
+        if len(a):
+            clip(k['n'], '', k['start'], a)
         print('original sound kept: line', k['n'])
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
@@ -1326,7 +1346,8 @@ def run_voices(job, rp, t_all, translated, made=None):
     starts = [{'n': x['n'], 'from': x['card'],
                'to': round(x['start'], 3)} for x in L
               if abs(x['start'] - x['card']) > 0.005]
-    return {'dub': out, 'sped_up': fast, 'starts': starts}
+    return {'dub': out, 'sped_up': fast, 'starts': starts,
+            'clips': clips}
 
 def handle(job, rp):
     act = job.get('action')
