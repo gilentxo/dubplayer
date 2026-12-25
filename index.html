@@ -671,7 +671,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 24-Dec preview 54');
+say('page version: 24-Dec dub 56');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -909,7 +909,12 @@ $('colabbtn').onclick=async()=>{
 const LANGS={English:'en',Spanish:'es',French:'fr',German:'de',Italian:'it',Portuguese:'pt'};
 let nbTimer=null,nbN=null,nbAt=0,nbChanged=false,nbState='unknown',nbWarned=false;
 function nbShow(t,bad){const e=$('nbstat');e.style.display=t?'':'none';e.textContent=t;e.style.color=bad==='ok'?'#2e9e4f':(bad==='wait'?'#d98200':(bad?'var(--bad)':'var(--mut)'));e.style.fontWeight='bold';}
-function nbSet(st,text,bad){const old=nbState;nbState=st;
+let nbDone=false,nbHeld=false;
+function nbSet(st,text,bad){
+  if(st==='stopped'&&nbDone){nbState='finished';nbShow('Colab finished. Run the launcher cell before the next job.');return;}
+  if(st==='stopped'&&jobBusy&&!nbHeld){nbHeld=true;return;}/* the answer may still be on its way */
+  if(st!=='stopped')nbHeld=false;
+  const old=nbState;nbState=st;
   if(st==='stopped'&&old!=='stopped'&&!nbWarned){nbWarned=true;say('WARNING: the Colab notebook is not answering. Tap "Open Colab" and run the listener cell again (it finished, timed out or went idle), then press Fully automatic again.');}
   if(st==='running'){if(old==='stopped')say('The Colab notebook is answering again.');nbWarned=false;}
   nbShow(text,bad);}
@@ -1025,7 +1030,7 @@ async function jobRun(kind){
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_'+J.tag+'_result.json');
     await upd('job',jt,meta.name+'_'+J.tag+'_job.json');
-    dirty=true;stat();nbStart();
+    dirty=true;stat();nbDone=false;nbHeld=false;nbStart();
     say('Job '+jid+' ('+doList.join(', ')+') written to the folder "'+pf.name+'". Waiting for the notebook ...');
     const t0=Date.now();let lastSay=0,lastK='';
     for(;;){
@@ -1035,7 +1040,7 @@ async function jobRun(kind){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;if(shown.clips)shown.clips='['+shown.clips.length+' line voices for preview]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.clips)await pvKeep(r.clips);if(r.dub){await dubReady();}else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;delete shown.dubdata;if(shown.clips)shown.clips='['+shown.clips.length+' line voices for preview]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';if(r.status==='done'||r.status==='stopped'||/^Stopped/.test(r.why||'')){nbDone=true;nbSet('stopped','');}say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.clips)await pvKeep(r.clips);if(r.dub){await dubReady(!!r.dubdata);if(r.dubdata)await dubTake(r.dubdata);}else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
@@ -1047,12 +1052,15 @@ async function jobStop(){const J=meta&&meta.job;if(!jobBusy||!J||!J.job){say('No
     await gdPatchText(J.job,JSON.stringify({job_id:jid,action:'stop'}));await gdPatchText(J.result,JSON.stringify({status:'stopped',job_id:jid}));
     say('Stop sent. The notebook stops at its next step; what it has saved is kept.');}catch(e){gdErr(e);}}
 $('fauto').onclick=()=>{logEl.scrollIntoView({behavior:'smooth'});jobRun();};
-async function dubReady(){
+async function dubReady(loaded){
   window.dubRef=null;const a=$('audsel');a.value='en';v.muted=false;
   v.dispatchEvent(new Event('loadstart'));/* drop the old dub from the player */
   if(!idb)await idbOpen();if(idb){try{idb.transaction('t','readwrite').objectStore('t').delete('dub|'+clipId());}catch(e){}}
   dirty=true;persist();$('newdub').style.display='';
-  const t='Dub made. Tap Load new dub and pick '+meta.name+'_dub.m4a in the output folder.';$('mkinfo').textContent=t;say(t);}
+  const t='Dub made. Tap Load new dub and pick '+meta.name+'_dub.m4a in the output folder.';$('mkinfo').textContent=t;if(!loaded)say(t);}
+async function dubTake(b64){try{const u=Uint8Array.from(atob(b64),x=>x.charCodeAt(0));await window.dubPut(new Blob([u],{type:'audio/mp4'}));
+  $('newdub').style.display='none';const t='Dub made and loaded. Audio is set to Dub: tap the video Play button.';$('mkinfo').textContent=t;say(t);}
+  catch(e){say('The dub could not load by itself ('+(e&&e.message?e.message:e)+'). Tap Load new dub.');}}
 function dubShort(r){const t='Dub NOT finished. Lines still without a voice: '+r.voices_missing.join(', ')+'. '+String(r.voices_why||'').slice(0,160)+' Voices already made are kept: run the launcher cell and tap Make dub again.';$('mkinfo').textContent=t;say(t);}
 $('mkdub').onclick=()=>jobRun('dub');
 const SOUNDS=/\((BARRE|NEGAR|HASPERENA|EZTULA|GARRASIA|AD LIB|DOMINISTIKU)\)/;
@@ -1215,7 +1223,7 @@ addEventListener('resize',()=>{if(tb.style.display!=='none')document.documentEle
 })();
 </script><script>
 (function(){
-var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;window.dubEl=d;
+var v=document.getElementById('v'),sel=document.getElementById('audsel'),f=document.getElementById('dubfile'),d=new Audio(),on=false;window.dubEl=d;window.dubPut=async function(b){await keep(b);play(b)};
 var cur='dub';
 function use(x){on=x&&!!d.src;sel.value=on?cur:'en';v.muted=on;if(!on){d.pause();return}d.currentTime=v.currentTime;d.playbackRate=v.playbackRate;if(!v.paused)d.play().catch(function(){})}
 async function drive(){use(false);try{var x=await gdPick(false,'file','_dub');if(!x.length)return;var b=await gdGet(x[0].id);window.dubRef={id:x[0].id,name:x[0].name};persist();await keep(b);play(b)}catch(e){gdErr(e)}}

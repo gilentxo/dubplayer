@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N33 preview'
+VERSION = 'N34 dub back'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1346,8 +1346,15 @@ def run_voices(job, rp, t_all, translated, made=None):
     starts = [{'n': x['n'], 'from': x['card'],
                'to': round(x['start'], 3)} for x in L
               if abs(x['start'] - x['card']) > 0.005]
-    return {'dub': out, 'sped_up': fast, 'starts': starts,
-            'clips': clips}
+    res = {'dub': out, 'sped_up': fast, 'starts': starts,
+           'clips': clips}
+    # a copy of the dub goes back to the page, so it loads by itself
+    m4a = B + 'output/%s_dub.m4a' % proj
+    if os.path.getsize(m4a) < 8e6:
+        import base64
+        with open(m4a, 'rb') as f:
+            res['dubdata'] = base64.b64encode(f.read()).decode()
+    return res
 
 def handle(job, rp):
     act = job.get('action')
