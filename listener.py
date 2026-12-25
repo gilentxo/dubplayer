@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N34 dub back'
+VERSION = 'N35 stop'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1400,6 +1400,11 @@ def handle(job, rp):
             out['action'] = act
             out['total_s'] = round(
                 time.time() - t_all)
+        elif act == 'stop':
+            # Stop was pressed before the job was picked up
+            out = {'status': 'stopped',
+                   'job_id': job['job_id'],
+                   'why': 'Stopped: stopped from the page'}
         else:
             out = {'status': 'error',
                    'job_id': job['job_id'],
