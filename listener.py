@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N35 stop'
+VERSION = 'N36 burned'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -335,7 +335,7 @@ def start_of(ws):
 
 def gem_json(prompt, video_path, models=(
         'gemini-3.8-flash',
-        'gemini-3.5-flash-lite')):
+        'gemini-3.5-flash-lite'), fps=2):
     import requests, base64
     try:
         from google.colab import userdata
@@ -357,7 +357,7 @@ def gem_json(prompt, video_path, models=(
                 'mime_type': 'video/mp4',
                 'data': base64.b64encode(
                     data).decode()},
-            'video_metadata': {'fps': 2}})
+            'video_metadata': {'fps': fps}})
     body = {'contents': [{'parts': parts}],
             'generationConfig': {
                 'temperature': 0,
@@ -454,6 +454,82 @@ def build_lines(words, ans, split=10.0):
                 'marks': marks})
     return out
 
+PROMPTS['subs.v1'] = (
+ 'This video has dialogue subtitles burned into '
+ 'the picture. Read them. Ignore any text that '
+ 'stays on screen through the whole video, and '
+ 'logos or watermarks. Give ONE object per spoken '
+ 'sentence: join subtitle pieces of one sentence, '
+ 'and separate two speakers. Copy the words '
+ 'exactly as written; add nothing that is not in '
+ 'a subtitle. Answer ONLY with a JSON list of '
+ 'objects with the keys start and end (seconds '
+ 'from the beginning, as numbers, when the text '
+ 'is on screen), text, person (P1, P2, ..., the '
+ 'same label for the same person, judged by sound '
+ 'and picture), gender (M or W) and sure (yes or '
+ 'no).')
+
+def subtitle_lines(words, subs):
+    # subtitles give the text, Whisper the times
+    import difflib
+    subs = sorted(subs, key=lambda s: float(s['start']))
+    toks = [(i, t) for i, s in enumerate(subs)
+            for t in str(s['text']).split() if norm(t)]
+    sm = difflib.SequenceMatcher(
+        None, [norm(t) for _, t in toks],
+        [norm(w['w']) for w in words], autojunk=False)
+    hit, used = {}, set()
+    for a, b, n in sm.get_matching_blocks():
+        for q in range(n):
+            w, s = words[b + q], subs[toks[a + q][0]]
+            if (float(s['start']) - 3 <= w['s']
+                    and w['e'] <= float(s['end']) + 3):
+                hit[a + q] = w
+                used.add(b + q)
+    out, k = [], 0
+    for i, s in enumerate(subs):
+        tok = [t for t in str(s['text']).split()
+               if norm(t)]
+        if not tok:
+            continue
+        cs, ce = float(s['start']), float(s['end'])
+        ws = []
+        for j, t in enumerate(tok):
+            w = hit.get(k + j)
+            d = max(ce - cs, 0.2) / len(tok)
+            ws.append({
+                'w': t,
+                's': w['s'] if w else cs + j * d,
+                'e': w['e'] if w else cs + (j + 1) * d,
+                'p': w['p'] if w else 1.0,
+                'own': bool(w)})
+        k += len(tok)
+        marks = []
+        for j in range(1, len(ws)):
+            a, b = ws[j - 1], ws[j]
+            m = pause_mark(b['s'] - a['e'])
+            if m and a['own'] and b['own']:
+                marks.append({
+                    'pos': j, 'mark': m, 'sure': 'no',
+                    'source': 'auto',
+                    'time': '%.2f' % b['s']})
+        end = max(w['e'] for w in ws)
+        heard = sum(w['own'] for w in ws)
+        out.append({
+            'start': round(max(0, min(
+                start_of(ws), end - 0.2)), 3),
+            'end': round(end, 3),
+            'who': str(s.get('person', 'P1')),
+            'gen': str(s.get('gender', 'M'))[:1].upper(),
+            'sure': str(s.get('sure', '')),
+            'text': ' '.join(tok), 'marks': marks,
+            'heard': '%d of %d' % (heard, len(tok))})
+    out.sort(key=lambda l: l['start'])
+    extra = [w['w'] for i, w in enumerate(words)
+             if i not in used]
+    return out, extra
+
 def run_lines(job, rp, t_all):
     proj = job['project']
     vn = (job.get('video') or {}).get('name', '')
@@ -475,11 +551,44 @@ def run_lines(job, rp, t_all):
 
     if os.path.exists(lf):
         d = read_json(lf)
-        if d and d.get('lines'):
+        if d and d.get('lines') and bool(
+                d.get('burned')) == bool(job.get('burned')):
             print('lines already made: reused')
             return {'lines': d['lines'],
                     'lines_skipped': True}
     base = os.path.splitext(vn)[0]
+    burned = bool(job.get('burned'))
+    if burned:
+        with open(wf, encoding='utf-8-sig') as f:
+            words = [{'w': r['word'].strip(),
+                      's': float(r['start']),
+                      'e': float(r['end']),
+                      'p': float(r['prob'])}
+                     for r in csv.DictReader(f)
+                     if norm(r['word'])]
+        words.sort(key=lambda w: w['s'])
+        rep('lines 1 of 2', 'asking Gemini to read the '
+            'burned-in subtitles and say who speaks')
+        ans, mdl = gem_json(PROMPTS['subs.v1'], vp, fps=3)
+        if not ans:
+            raise RuntimeError(
+                'no burned-in subtitles were read')
+        rep('lines 2 of 2', 'timing the subtitles '
+            'with the heard words')
+        L, extra = subtitle_lines(words, ans)
+        write_json(lf, {
+            'format': 'dublines1', 'model': mdl,
+            'burned': True, 'raw': ans, 'lines': L})
+        print('====== LINES (from subtitles) ======')
+        for i, l in enumerate(L):
+            print('%d) %.2f-%.2f %s %s | words heard %s'
+                  % (i + 1, l['start'], l['end'],
+                     l['who'], l['gen'], l['heard']))
+            print('  EN:', l['text'])
+        print('heard but not in the subtitles:',
+              ' '.join(extra) or 'none')
+        return {'lines': L, 'lines_model': mdl,
+                'not_in_subtitles': ' '.join(extra)}
     for nm in (base, proj):
         if os.path.exists(B + 'clips/' + nm
                           + '.srt'):
