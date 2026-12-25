@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N36 burned'
+VERSION = 'N37 subs'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -294,7 +294,11 @@ PROMPTS['translate.natural.v2'] = (
  'm, teeth on lip = f v, open O): when it is '
  'natural, use a similar mouth movement. Plain '
  'text with punctuation. Answer ONLY with a JSON '
- 'list of objects with the keys n and basque.\n')
+ 'list of objects with the keys n and basque.\n'
+ 'The English may have no punctuation: decide '
+ 'from the neighbouring lines whether a line is '
+ 'a question. A "so" that closes or follows a '
+ 'statement is a conclusion, not a question.\n')
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -458,9 +462,9 @@ PROMPTS['subs.v1'] = (
  'This video has dialogue subtitles burned into '
  'the picture. Read them. Ignore any text that '
  'stays on screen through the whole video, and '
- 'logos or watermarks. Give ONE object per spoken '
- 'sentence: join subtitle pieces of one sentence, '
- 'and separate two speakers. Copy the words '
+ 'logos or watermarks. Give ONE object for EVERY '
+ 'separate subtitle, even a very brief one; never '
+ 'join two subtitles. Copy the words '
  'exactly as written; add nothing that is not in '
  'a subtitle. Answer ONLY with a JSON list of '
  'objects with the keys start and end (seconds '
@@ -468,7 +472,12 @@ PROMPTS['subs.v1'] = (
  'is on screen), text, person (P1, P2, ..., the '
  'same label for the same person, judged by sound '
  'and picture), gender (M or W) and sure (yes or '
- 'no).')
+ 'no). Below are words heard in the sound, with '
+ 'their times. Look at the picture at each of '
+ 'those times so that no subtitle is missed. '
+ 'Write only text that is really shown, never '
+ 'text that is only heard.\n')
+JOIN_GAP = 0.5  # chosen after seeing clipB
 
 def subtitle_lines(words, subs):
     # subtitles give the text, Whisper the times
@@ -505,6 +514,21 @@ def subtitle_lines(words, subs):
                 'p': w['p'] if w else 1.0,
                 'own': bool(w)})
         k += len(tok)
+        who = str(s.get('person', 'P1'))
+        prev = out[-1] if out else None
+        if (prev and prev['who'] == who
+                and prev['ws'][-1]['own'] and ws[0]['own']
+                and not prev['ws'][-1]['w'].endswith(
+                    ('.', '?', '!'))
+                and ws[0]['s'] - prev['ws'][-1]['e']
+                < JOIN_GAP):
+            prev['ws'] += ws
+        else:
+            out.append({'who': who, 'ws': ws, 'sub': s})
+    lines = []
+    for item in out:
+        s, ws = item['sub'], item['ws']
+        tok = [w['w'] for w in ws]
         marks = []
         for j in range(1, len(ws)):
             a, b = ws[j - 1], ws[j]
@@ -516,7 +540,7 @@ def subtitle_lines(words, subs):
                     'time': '%.2f' % b['s']})
         end = max(w['e'] for w in ws)
         heard = sum(w['own'] for w in ws)
-        out.append({
+        lines.append({
             'start': round(max(0, min(
                 start_of(ws), end - 0.2)), 3),
             'end': round(end, 3),
@@ -525,10 +549,10 @@ def subtitle_lines(words, subs):
             'sure': str(s.get('sure', '')),
             'text': ' '.join(tok), 'marks': marks,
             'heard': '%d of %d' % (heard, len(tok))})
-    out.sort(key=lambda l: l['start'])
+    lines.sort(key=lambda l: l['start'])
     extra = [w['w'] for i, w in enumerate(words)
              if i not in used]
-    return out, extra
+    return lines, extra
 
 def run_lines(job, rp, t_all):
     proj = job['project']
@@ -551,8 +575,10 @@ def run_lines(job, rp, t_all):
 
     if os.path.exists(lf):
         d = read_json(lf)
-        if d and d.get('lines') and bool(
-                d.get('burned')) == bool(job.get('burned')):
+        if d and d.get('lines') and (
+                d.get('ver') == 'subs2'
+                if job.get('burned')
+                else not d.get('burned')):
             print('lines already made: reused')
             return {'lines': d['lines'],
                     'lines_skipped': True}
@@ -569,7 +595,10 @@ def run_lines(job, rp, t_all):
         words.sort(key=lambda w: w['s'])
         rep('lines 1 of 2', 'asking Gemini to read the '
             'burned-in subtitles and say who speaks')
-        ans, mdl = gem_json(PROMPTS['subs.v1'], vp, fps=3)
+        heard = '\n'.join('%.2f %s' % (w['s'], w['w'])
+                          for w in words)
+        ans, mdl = gem_json(
+            PROMPTS['subs.v1'] + heard, vp, fps=5)
         if not ans:
             raise RuntimeError(
                 'no burned-in subtitles were read')
@@ -578,7 +607,7 @@ def run_lines(job, rp, t_all):
         L, extra = subtitle_lines(words, ans)
         write_json(lf, {
             'format': 'dublines1', 'model': mdl,
-            'burned': True, 'raw': ans, 'lines': L})
+            'burned': True, 'ver': 'subs2', 'raw': ans, 'lines': L})
         print('====== LINES (from subtitles) ======')
         for i, l in enumerate(L):
             print('%d) %.2f-%.2f %s %s | words heard %s'
