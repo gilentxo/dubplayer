@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N37 subs'
+VERSION = 'N38 shots'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -471,8 +471,17 @@ PROMPTS['subs.v1'] = (
  'from the beginning, as numbers, when the text '
  'is on screen), text, person (P1, P2, ..., the '
  'same label for the same person, judged by sound '
- 'and picture), gender (M or W) and sure (yes or '
- 'no). Below are words heard in the sound, with '
+ 'and picture), gender (M or W), sure (yes or '
+ 'no), shot and shot_sure (yes or no). shot is '
+ 'what the picture shows while that line is said: '
+ 'W = wide shot, people small; M = a person from '
+ 'the thighs or waist up to the top of the head; '
+ 'CU = the face fills much of the picture; N = '
+ 'the person speaking is NOT visible and someone '
+ 'else is on screen. Check who is speaking by the '
+ 'voice before choosing: a large face is not CU '
+ 'if it is the listener. Look closely at very '
+ 'short lines. Below are words heard in the sound, with '
  'their times. Look at the picture at each of '
  'those times so that no subtitle is missed. '
  'Write only text that is really shown, never '
@@ -547,6 +556,8 @@ def subtitle_lines(words, subs):
             'who': str(s.get('person', 'P1')),
             'gen': str(s.get('gender', 'M'))[:1].upper(),
             'sure': str(s.get('sure', '')),
+            'shot': str(s.get('shot', '')).upper(),
+            'shot_sure': str(s.get('shot_sure', '')),
             'text': ' '.join(tok), 'marks': marks,
             'heard': '%d of %d' % (heard, len(tok))})
     lines.sort(key=lambda l: l['start'])
@@ -576,7 +587,7 @@ def run_lines(job, rp, t_all):
     if os.path.exists(lf):
         d = read_json(lf)
         if d and d.get('lines') and (
-                d.get('ver') == 'subs2'
+                d.get('ver') == 'subs3'
                 if job.get('burned')
                 else not d.get('burned')):
             print('lines already made: reused')
@@ -607,7 +618,7 @@ def run_lines(job, rp, t_all):
         L, extra = subtitle_lines(words, ans)
         write_json(lf, {
             'format': 'dublines1', 'model': mdl,
-            'burned': True, 'ver': 'subs2', 'raw': ans, 'lines': L})
+            'burned': True, 'ver': 'subs3', 'raw': ans, 'lines': L})
         print('====== LINES (from subtitles) ======')
         for i, l in enumerate(L):
             print('%d) %.2f-%.2f %s %s | words heard %s'
@@ -765,11 +776,24 @@ def analyse(ctx, cuts, faces, W, H):
                 flags.append('jump')
             if abs(sz - CU_MIN) < NEAR:
                 flags.append('near limit')
+        sure = 'no' if flags else 'yes'
+        g = l.get('shot')
+        if g in ('W', 'M', 'CU', 'N'):
+            # Gemini sees who speaks; face size only checks
+            face = tier
+            tier, flags = g, []
+            if g == 'N':
+                flags.append('N: face size cannot check')
+            elif (face == 'CU') != (g == 'CU') or face == '?':
+                flags.append('face size says ' + face)
+            if l.get('shot_sure') == 'no':
+                flags.append('Gemini unsure')
+            sure = 'no' if flags else 'yes'
         cu.append({
             'n': l['n'], 'tier': tier, 'size': size,
             'face': int(round(
                 100 * len(hv) / max(n, 1))),
-            'sure': 'no' if flags else 'yes',
+            'sure': sure,
             'flags': ';'.join(flags)})
         words = len(str(l.get('text', '')).split())
         for c in cuts:
@@ -801,7 +825,9 @@ def run_marks(job, rp, t_all, made):
     ctx = job.get('ctx') or []
     if not ctx and made:
         ctx = [{'n': i + 1, 'start': l['start'],
-                'end': l['end'], 'text': l['text']}
+                'end': l['end'], 'text': l['text'],
+                'shot': l.get('shot'),
+                'shot_sure': l.get('shot_sure')}
                for i, l in enumerate(made)]
 
     def rep(step, msg):
