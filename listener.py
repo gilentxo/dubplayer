@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N40 short'
+VERSION = 'N41 tone'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -298,7 +298,9 @@ PROMPTS['translate.natural.v2'] = (
  'The English may have no punctuation: decide '
  'from the neighbouring lines whether a line is '
  'a question. A "so" that closes or follows a '
- 'statement is a conclusion, not a question.\n')
+ 'statement is a conclusion, not a question. '
+ 'Add nothing that is not in the English: no '
+ 'fillers, tags or exclamations.\n')
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -481,7 +483,11 @@ PROMPTS['subs.v1'] = (
  'else is on screen. Check who is speaking by the '
  'voice before choosing: a large face is not CU '
  'if it is the listener. Look closely at very '
- 'short lines. Below are words heard in the sound, with '
+ 'short lines. Also give tone: a few English '
+ 'words on how the original voice says it '
+ '(emotion and intonation only, such as '
+ '"reassuring" or "surprised question"; never '
+ 'accent, age or gender). Below are words heard in the sound, with '
  'their times. Look at the picture at each of '
  'those times so that no subtitle is missed. '
  'Write only text that is really shown, never '
@@ -558,6 +564,7 @@ def subtitle_lines(words, subs):
             'sure': str(s.get('sure', '')),
             'shot': str(s.get('shot', '')).upper(),
             'shot_sure': str(s.get('shot_sure', '')),
+            'tone': str(s.get('tone', ''))[:80],
             'text': ' '.join(tok), 'marks': marks,
             'heard': '%d of %d' % (heard, len(tok))})
     lines.sort(key=lambda l: l['start'])
@@ -587,7 +594,7 @@ def run_lines(job, rp, t_all):
     if os.path.exists(lf):
         d = read_json(lf)
         if d and d.get('lines') and (
-                d.get('ver') == 'subs3'
+                d.get('ver') == 'subs4'
                 if job.get('burned')
                 else not d.get('burned')):
             print('lines already made: reused')
@@ -618,7 +625,7 @@ def run_lines(job, rp, t_all):
         L, extra = subtitle_lines(words, ans)
         write_json(lf, {
             'format': 'dublines1', 'model': mdl,
-            'burned': True, 'ver': 'subs3', 'raw': ans, 'lines': L})
+            'burned': True, 'ver': 'subs4', 'raw': ans, 'lines': L})
         print('====== LINES (from subtitles) ======')
         for i, l in enumerate(L):
             print('%d) %.2f-%.2f %s %s | words heard %s'
@@ -1095,7 +1102,9 @@ PROOF = (
     'meaning; never shorten it. If a line is '
     'already correct, return it unchanged. '
     'Answer ONLY with a JSON list of objects, '
-    'one per line, with the keys n and basque.\n')
+    'one per line, with the keys n and basque. '
+    'Remove anything that is not in the English '
+    '(fillers, tags, exclamations) and add none.\n')
 
 def proofread(job, rp, t_all, src, res):
     import hashlib
@@ -1230,11 +1239,14 @@ def tts_models(key):
         print('   model list not read:', type(e).__name__)
     return out
 
-def tts(text, voice, path):
+def tts(text, voice, path, tone=''):
     import requests, base64, wave
     from google.colab import userdata
     key = api_key()
-    body = {'contents': [{'parts': [{'text': text}]}],
+    part = {'text': text}
+    if tone:
+        part['speechMetadata'] = {'style': tone}
+    body = {'contents': [{'parts': [part]}],
             'generationConfig': {
                 'responseModalities': ['AUDIO'],
                 'speechConfig': {
@@ -1270,6 +1282,12 @@ def tts(text, voice, path):
                           'made without it:', last[:300])
                     del sc['languageCode']
                     continue
+                if (r.status_code == 400 and 'speechMetadata' in part
+                        and ('metadata' in r.text.lower()
+                             or 'style' in r.text.lower())):
+                    print('   WARNING: tone note refused:', last[:300])
+                    del part['speechMetadata']
+                    continue
                 # only a used-up DAILY quota changes the model
                 if r.status_code == 429 and 'PerDay' in r.text:
                     SPENT.add(mdl)
@@ -1302,6 +1320,56 @@ def clean_wav(path):
                 w.writeframes(d[p + 8:p + 8 + n])
             return
         p += 8 + n + (n & 1)
+
+LEAD = 'Hau euskaraz esaten da.'
+
+def is_short(say):
+    return len(say.split()) <= 2
+
+def wav_name(folder, v, say, tone):
+    import hashlib
+    k = v + '|eu-ES|' + say + '|' + tone
+    if is_short(say):
+        k += '|lead'
+    return folder + hashlib.sha1(k.encode()).hexdigest()[:12] + '.wav'
+
+def cut_lead(path):
+    # keep only what follows the longest inner pause
+    import wave
+    import numpy as np
+    with wave.open(path) as w:
+        a = np.frombuffer(w.readframes(w.getnframes()), '<i2')
+    h = 480  # 20 ms at 24000 Hz
+    lv = np.array([np.sqrt(np.mean(a[i:i + h].astype(float) ** 2))
+                   for i in range(0, len(a) - h + 1, h)])
+    if not len(lv):
+        return False
+    loud = np.nonzero(lv > lv.max() * 0.018)[0]
+    gaps = [(q - p, q) for p, q in zip(loud[:-1], loud[1:])
+            if q - p > 15]
+    if not gaps:
+        return False
+    q = max(gaps)[1]
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(a[max(0, q - 3) * h:].tobytes())
+    return True
+
+def voice_line(say, v, path, tone):
+    if is_short(say):
+        tmp = path + '.tmp'
+        err = tts(LEAD + ' <long pause> ' + say, v, tmp, tone)
+        if err:
+            return err
+        clean_wav(tmp)
+        if cut_lead(tmp):
+            os.replace(tmp, path)
+            return ''
+        os.remove(tmp)
+        print('   no pause found, word voiced alone:', say)
+    return tts(say, v, path, tone)
 
 def spoken(text, opt):
     # only the copy sent to the voice is respelled
@@ -1343,6 +1411,7 @@ def shorter(proj, L, i):
                 'natural, correct spoken Basque of ONE film '
                 'line, for dubbing. Each must keep the WHOLE '
                 'meaning in complete, idiomatic Basque. '
+                'Add no fillers or tags. '
                 'Prefer compact ways of saying it, but drop '
                 'nothing. Neighbouring lines, for context '
                 'only: ' + near + '\nThe line: ' + x['text']
@@ -1379,6 +1448,12 @@ def run_voices(job, rp, t_all, translated, made=None):
         if opt.get(g):
             pool[g] = [opt[g]] + [
                 v for v in pool[g] if v != opt[g]]
+    # tone notes are kept with the lines, for later runs too
+    saved = read_json(P + proj + '_lines.json') or {}
+    tones = {l.get('text'): l.get('tone', '')
+             for l in saved.get('lines', [])}
+    for x in L:
+        x['tone'] = tones.get(x.get('text'), '')
     voices = {}
     for x in L:
         who = x.get('who') or 'P1'
@@ -1391,8 +1466,7 @@ def run_voices(job, rp, t_all, translated, made=None):
     for i, x in enumerate(L):
         v = voices[x.get('who') or 'P1']
         x['say'] = spoken(x['eu'], opt)
-        x['wav'] = folder + hashlib.sha1(
-            (v + '|eu-ES|' + x['say']).encode()).hexdigest()[:12] + '.wav'
+        x['wav'] = wav_name(folder, v, x['say'], x['tone'])
         if os.path.exists(x['wav']):
             continue
         msg = 'voice %d of %d' % (i + 1, len(L))
@@ -1403,7 +1477,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             'status': 'working', 'job_id': job['job_id'],
             'run': RUN_ID, 'step': 'voices', 'message': msg,
             'elapsed_s': round(time.time() - t_all)})
-        err = tts(x['say'], v, x['wav'])
+        err = voice_line(x['say'], v, x['wav'], x['tone'])
         if err:
             missing = [y['n'] for y in L[i:]
                        if not os.path.exists(
@@ -1502,10 +1576,9 @@ def run_voices(job, rp, t_all, translated, made=None):
             if alt:
                 v = voices[x.get('who') or 'P1']
                 say = spoken(alt, opt)
-                wav = folder + hashlib.sha1((
-                    v + '|eu-ES|' + say).encode()
-                    ).hexdigest()[:12] + '.wav'
-                if os.path.exists(wav) or not tts(say, v, wav):
+                wav = wav_name(folder, v, say, x['tone'])
+                if os.path.exists(wav) or not voice_line(
+                        say, v, wav, x['tone']):
                     clean_wav(wav)
                     a2 = pcm(wav, SR, 1, trim)
                     if len(a2) < len(a):
@@ -1582,7 +1655,30 @@ def run_voices(job, rp, t_all, translated, made=None):
             res['dubdata'] = base64.b64encode(f.read()).decode()
     return res
 
+class Tee:
+    def __init__(self, *f):
+        self.f = f
+
+    def write(self, t):
+        for x in self.f:
+            x.write(t)
+            x.flush()
+
+    def flush(self):
+        pass
+
 def handle(job, rp):
+    import contextlib
+    path = P + str(job.get('project') or 'job') + '_log.txt'
+    with open(path, 'a', encoding='utf-8') as f:
+        with contextlib.redirect_stdout(Tee(sys.stdout, f)):
+            print('=====', VERSION, time.strftime(
+                '%Y-%m-%d %H:%M:%S'))
+            out = handle_job(job, rp)
+            print('=====', out.get('status'), out.get('why', ''))
+    return out
+
+def handle_job(job, rp):
     act = job.get('action')
     try:
         if act == 'hello':
