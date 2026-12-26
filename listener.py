@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N42 check'
+VERSION = 'N43 listen'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -568,6 +568,22 @@ def subtitle_lines(words, subs):
             'text': ' '.join(tok), 'marks': marks,
             'heard': '%d of %d' % (heard, len(tok))})
     lines.sort(key=lambda l: l['start'])
+    for n, l in enumerate(lines):
+        if not l['heard'].startswith('0 of'):
+            continue
+        low = lines[n - 1]['end'] if n else 0
+        high = (lines[n + 1]['start']
+                if n + 1 < len(lines) else 1e9)
+        free = [(abs(w['s'] - l['start']), i)
+                for i, w in enumerate(words)
+                if i not in used and w['s'] >= low
+                and w['e'] <= high
+                and abs(w['s'] - l['start']) <= 1.0]
+        if free:
+            i = min(free)[1]
+            used.add(i)
+            l['start'] = words[i]['s']
+            l['end'] = words[i]['e']
     extra = [w['w'] for i, w in enumerate(words)
              if i not in used]
     return lines, extra
@@ -594,7 +610,7 @@ def run_lines(job, rp, t_all):
     if os.path.exists(lf):
         d = read_json(lf)
         if d and d.get('lines') and (
-                d.get('ver') == 'subs5'
+                d.get('ver') == 'subs6'
                 if job.get('burned')
                 else not d.get('burned')):
             print('lines already made: reused')
@@ -625,7 +641,7 @@ def run_lines(job, rp, t_all):
         L, extra = subtitle_lines(words, ans)
         write_json(lf, {
             'format': 'dublines1', 'model': mdl,
-            'burned': True, 'ver': 'subs5', 'raw': ans, 'lines': L})
+            'burned': True, 'ver': 'subs6', 'raw': ans, 'lines': L})
         print('====== LINES (from subtitles) ======')
         for i, l in enumerate(L):
             print('%d) %.2f-%.2f %s %s | words heard %s'
@@ -1365,8 +1381,10 @@ def heard_words(path):
         from faster_whisper import WhisperModel
         _WM['m'] = WhisperModel('large-v3', device='cpu',
                                 compute_type='int8')
+    import librosa
     segs, _ = _WM['m'].transcribe(
-        path, language='eu', beam_size=5,
+        librosa.load(path, sr=16000, mono=True)[0],
+        language='eu', beam_size=5,
         word_timestamps=True,
         condition_on_previous_text=False)
     return [(w.word, w.start) for q in segs
@@ -1403,9 +1421,7 @@ def checked(path, say):
     return like(' '.join(w for w, _ in hw), say)
 
 def voice_line(say, v, path, tone):
-    style = 'restrained, conversational'
-    if tone:
-        style += ', ' + tone
+    style = ''  # tone notes off: odd pronunciation
     err = make_voice(say, v, path, style)
     if err:
         return err
@@ -1417,7 +1433,7 @@ def voice_line(say, v, path, tone):
               % score, say)
         again = path + '.again'
         if not make_voice(say, v, again,
-                          'clear, restrained'):
+                          ''):
             score2 = checked(again, say)
             if score2 > score:
                 os.replace(again, path)
@@ -1653,7 +1669,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             room = min(room, max(x['end'] - x['start'], 0.3) + PAST)
         f = len(a) / SR / room
         # only text written by this run: never yours
-        if f > FAST and x['n'] in new:
+        if len(a) / SR / avail > FAST and x['n'] in new:
             alt = shorter(proj, L, i)
             if alt:
                 v = voices[x.get('who') or 'P1']
