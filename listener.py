@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N44 stop'
+VERSION = 'N45 srt'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -593,6 +593,105 @@ def subtitle_lines(words, subs):
              if i not in used]
     return lines, extra
 
+PROMPTS['srt.v1'] = (
+ 'This video has the dialogue below, already '
+ 'divided into sentences: n | start | end | '
+ 'sentence. For EACH sentence, using the sound '
+ 'and the picture, answer with the keys n, person '
+ '(P1, P2, ..., the same label for the same '
+ 'person), gender (M or W), sure (yes or no), '
+ 'shot and shot_sure (yes or no). shot is what '
+ 'the picture shows while it is said: W = wide '
+ 'shot, people small; M = a person from the '
+ 'thighs or waist up to the top of the head; CU = '
+ 'the face fills much of the picture; N = the '
+ 'person speaking is NOT visible and someone else '
+ 'is on screen. Answer ONLY with a JSON list, one '
+ 'object for every sentence.\n')
+
+ABBR = ('mr', 'mrs', 'ms', 'dr', 'st', 'jr',
+        'sr', 'vs', 'mt')
+SPLIT_S = 10.0  # a sentence is cut only at this silence
+
+def srt_sentences(text):
+    # whole sentences from the subtitles, with their times
+    import re
+
+    def sec(x):
+        m = re.search(r'(\d+):(\d+):(\d+)[,.](\d+)', x)
+        if not m:
+            return None
+        h, mi, se, ms = m.groups()
+        return (int(h) * 3600 + int(mi) * 60 + int(se)
+                + float('0.' + ms))
+
+    def ends(t):
+        t = t.rstrip('"\'\u201d\u2019')
+        if t.endswith(('...', '\u2026')) or not t \
+                or t[-1] not in '.?!':
+            return False
+        return t.lower().rstrip('.') not in ABBR
+
+    toks = []
+    for blk in re.split(r'\n\s*\n',
+                        text.replace('\r', '')):
+        rows = [r for r in blk.split('\n') if r.strip()]
+        k = next((i for i, r in enumerate(rows)
+                  if '-->' in r), None)
+        if k is None:
+            continue
+        a, b = rows[k].split('-->')[:2]
+        cs, ce = sec(a), sec(b)
+        if cs is None or ce is None:
+            continue
+        cue = []
+        for raw in rows[k + 1:]:
+            x = re.sub(r'<[^>]*>|\{[^}]*\}', '', raw)
+            x = re.sub(r'\[[^\]]*\]|\([^)]*\)', '', x)
+            dash = bool(re.match(
+                r'^\s*[-\u2013\u2014]', x))
+            x = re.sub(r'^\s*[-\u2013\u2014]\s*', '', x)
+            x = re.sub(r"^\s*[A-Z][A-Z .'-]{1,20}:\s*",
+                       '', x)
+            for j, t in enumerate(x.split()):
+                if norm(t):
+                    cue.append((t, dash and j == 0))
+        d = max(ce - cs, 0.2) / max(1, len(cue))
+        for j, (t, brk) in enumerate(cue):
+            toks.append((t, brk, cs + j * d,
+                         cs + (j + 1) * d))
+    out, cur = [], []
+
+    def close():
+        if cur:
+            out.append({
+                'text': ' '.join(c[0] for c in cur),
+                'start': round(cur[0][2], 3),
+                'end': round(cur[-1][3], 3)})
+            del cur[:]
+
+    for t in toks:
+        if cur and (t[1] or t[2] - cur[-1][3] >= SPLIT_S):
+            close()
+        cur.append(t)
+        if ends(t[0]):
+            close()
+    close()
+    return out
+
+def srt_text(job):
+    # from the page, else from clips/
+    if job.get('subs'):
+        return job['subs']
+    vn = (job.get('video') or {}).get('name', '')
+    for nm in (os.path.splitext(vn)[0], job['project']):
+        p = B + 'clips/' + nm + '.srt'
+        if os.path.exists(p):
+            with open(p, encoding='utf-8-sig',
+                      errors='replace') as f:
+                return f.read()
+    return ''
+
 def run_lines(job, rp, t_all):
     proj = job['project']
     vn = (job.get('video') or {}).get('name', '')
@@ -612,12 +711,20 @@ def run_lines(job, rp, t_all):
             'elapsed_s': round(
                 time.time() - t_all)})
 
+    srt = '' if job.get('burned') else srt_text(job)
+    srt_id = ''
+    if srt:
+        import hashlib
+        srt_id = 'srt1' + hashlib.sha1(
+            srt.encode('utf-8')).hexdigest()[:8]
     if os.path.exists(lf):
         d = read_json(lf)
+        ver = (d or {}).get('ver', '')
         if d and d.get('lines') and (
-                d.get('ver') == 'subs6'
-                if job.get('burned')
-                else not d.get('burned')):
+                ver == 'subs6' if job.get('burned')
+                else ver == srt_id if srt
+                else not d.get('burned')
+                and not ver.startswith('srt')):
             print('lines already made: reused')
             return {'lines': d['lines'],
                     'lines_skipped': True}
@@ -657,14 +764,61 @@ def run_lines(job, rp, t_all):
               ' '.join(extra) or 'none')
         return {'lines': L, 'lines_model': mdl,
                 'not_in_subtitles': ' '.join(extra)}
-    for nm in (base, proj):
-        if os.path.exists(B + 'clips/' + nm
-                          + '.srt'):
+    if srt:
+        with open(wf, encoding='utf-8-sig') as f:
+            words = [{'w': r['word'].strip(),
+                      's': float(r['start']),
+                      'e': float(r['end']),
+                      'p': float(r['prob'])}
+                     for r in csv.DictReader(f)
+                     if norm(r['word'])]
+        words.sort(key=lambda w: w['s'])
+        subs = srt_sentences(srt)
+        if not subs:
             raise RuntimeError(
-                'a subtitle file exists (clips/'
-                + nm + '.srt): the .srt route is '
-                'not built in this step yet. '
-                'Tell Claude.')
+                'no sentences found in the .srt')
+        rep('lines 1 of 2', 'asking Gemini who says '
+            'each sentence of the .srt')
+        table = '\n'.join(
+            '%d | %.2f | %.2f | %s' % (
+                i + 1, x['start'], x['end'], x['text'])
+            for i, x in enumerate(subs))
+        ans, mdl = gem_json(
+            PROMPTS['srt.v1'] + table, vp, fps=5)
+        got = {}
+        for o in ans:
+            try:
+                got[int(o['n'])] = o
+            except Exception:
+                pass
+        miss = []
+        for i, x in enumerate(subs):
+            o = got.get(i + 1)
+            if not o:
+                miss.append(i + 1)
+                o = {}
+            for k, dflt in (('person', 'P1'),
+                            ('gender', 'M'), ('sure', 'no'),
+                            ('shot', ''), ('shot_sure', '')):
+                x[k] = o.get(k, dflt)
+        rep('lines 2 of 2', 'timing the sentences '
+            'with the heard words')
+        L, extra = subtitle_lines(words, subs)
+        write_json(lf, {
+            'format': 'dublines1', 'model': mdl,
+            'ver': srt_id, 'lines': L})
+        print('====== LINES (from the .srt) ======')
+        for i, l in enumerate(L):
+            print('%d) %.2f-%.2f %s %s | words heard %s'
+                  % (i + 1, l['start'], l['end'],
+                     l['who'], l['gen'], l['heard']))
+            print('  EN:', l['text'])
+        print('no speaker answer for sentences:',
+              miss or 'none')
+        print('heard but not in the .srt:',
+              ' '.join(extra) or 'none')
+        return {'lines': L, 'lines_model': mdl,
+                'not_in_subtitles': ' '.join(extra)}
     rows = []
     with open(wf, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):

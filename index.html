@@ -672,7 +672,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 25-Dec burned 57');
+say('page version: 26-Dec srt 58');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -883,12 +883,14 @@ $('cpcreate').onclick=async()=>{
   meta={format:1,name:name,srcLang:$('cpsrc').value,tgtLang:$('cptgt').value,title:$('cptitle').value.trim(),genre:$('cpgenre').value,mode:mode,steps:steps,created:new Date().toISOString(),
     video:{name:vname,size:cpSize,dur:isFinite(v.duration)?+v.duration.toFixed(2):null,w:v.videoWidth,h:v.videoHeight},
     burned:$('cpburn').checked&&!cpF.srt,srt:cpF.srt?(cpRef.srt||{name:cpF.srt.name}):null,translation:cpF.tr?(cpRef.tr||{name:cpF.tr.name}):null};
-  if(cpF.srt){try{const L=parseLines(cpF.srt.name,await cpF.srt.text()).map(l=>({start:l.start,end:l.end,who:'',text:String(l.text||'').replace(/<[^>]*>|\{[^}]*\}/g,'').replace(/\s+/g,' ').trim()})).filter(l=>l.text);
+  const srtLater=!!cpF.srt&&!!steps.lines&&!cpF.tr;
+  if(srtLater){try{meta.srtText=await cpF.srt.text();}catch(e){say('The .srt could not be read: '+e);}}
+  else if(cpF.srt){try{const L=parseLines(cpF.srt.name,await cpF.srt.text()).map(l=>({start:l.start,end:l.end,who:'',text:String(l.text||'').replace(/<[^>]*>|\{[^}]*\}/g,'').replace(/\s+/g,' ').trim()})).filter(l=>l.text);
     lines=L.sort((a,b)=>a.start-b.start);lines.forEach(l=>l.st='auto');}catch(e){say('The .srt could not be read: '+e);}}
   dirty=true;build();select(lines.length?0:-1);
   if(cpF.tr){if(lines.length)gdFeed($('fb'),cpF.tr);else say('The translation file waits for lines: it needs the .srt, or the lines made later.');}
   cpApply();persist();
-  say('CREATED "'+name+'": '+mode.toUpperCase()+' | video '+vname+' | lines from the .srt: '+lines.length+(cpF.tr&&lines.length?' | translation file loaded':'')+(meta.burned?' | burned-in subtitles will be read':'')+'. Not saved yet: press Save to Drive or Save to device.');
+  say('CREATED "'+name+'": '+mode.toUpperCase()+' | video '+vname+(srtLater?' | the lines will be made from the .srt by the notebook (Run)':' | lines from the .srt: '+lines.length)+(cpF.tr&&lines.length?' | translation file loaded':'')+(meta.burned?' | burned-in subtitles will be read':'')+'. Not saved yet: press Save to Drive or Save to device.');
   if(mode==='auto'&&!cpF.srt)say('No .srt: Fully automatic will have to make the lines from the video (needs the back end).');};
 $('cpsavedrive').onclick=()=>{if(!meta){say('Create the project first.');return;}$('gdsave').click();};
 $('cpsavedev').onclick=()=>{if(!meta){say('Create the project first.');return;}$('saveprj').click();};
@@ -1026,7 +1028,7 @@ async function jobRun(kind){
       say(msg);if(kind==='dub')$('mkinfo').textContent=msg;return;}
     trArm=0;armKind='';
     if(kind==='dub'){$('newdub').style.display='none';$('mkinfo').textContent='Making the dub. Keep this page open.';}
-    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'natural',title:(meta.title||''),genre:(meta.genre||''),srt:(meta.srt&&meta.srt.name)||null,burned:!!meta.burned,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString(),tts:meta.tts||{},keep:soundLines()}),rt=JSON.stringify({status:'waiting',job_id:jid});
+    const jid='j'+Date.now(),jt=JSON.stringify({format:'dubjob1',job_id:jid,action:'run',do:doList,ctx:ctx,need:need,prompt:'natural',title:(meta.title||''),genre:(meta.genre||''),srt:(meta.srt&&meta.srt.name)||null,subs:needLines?(meta.srtText||null):null,burned:!!meta.burned,project:meta.name,video:{name:vname},language:LANGS[meta.srcLang]||null,steps:meta.steps,created:new Date().toISOString(),tts:meta.tts||{},keep:soundLines()}),rt=JSON.stringify({status:'waiting',job_id:jid});
     const J=meta.job;
     const upd=async(k,text,fname)=>{if(J[k]){try{await gdPatchText(J[k],text);return;}catch(e){say('Drive: the old '+fname+' could not be updated ('+e.message+'): making a new one.');}}J[k]=await gdMultiCreate(fname,text,pf.id);};
     await upd('result',rt,meta.name+'_'+J.tag+'_result.json');
