@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N43 listen'
+VERSION = 'N44 stop'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -29,19 +29,24 @@ def read_json(path):
 class Stopped(Exception):
     pass
 
+def check_stop(rp, job_id):
+    # raises Stopped if Stop run was pressed for this job
+    try:
+        with open(rp[:-len('_result.json')]
+                  + '_job.json', encoding='utf-8') as f:
+            job = json.load(f)
+    except (OSError, ValueError):
+        return
+    if job.get('action') == 'stop' \
+            and job.get('job_id') == job_id:
+        print('STOP seen at', time.strftime('%H:%M:%S'))
+        raise Stopped('stopped from the page')
+
 def write_json(path, obj):
     # every progress report is also a chance to stop
     if obj.get('status') == 'working' \
             and path.endswith('_result.json'):
-        try:
-            with open(path[:-len('_result.json')]
-                      + '_job.json', encoding='utf-8') as f:
-                job = json.load(f)
-        except (OSError, ValueError):
-            job = {}
-        if job.get('action') == 'stop' \
-                and job.get('job_id') == obj.get('job_id'):
-            raise Stopped('stopped from the page')
+        check_stop(path, obj.get('job_id'))
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(obj, f)
 
@@ -1589,6 +1594,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             capture_output=True, check=True).stdout
         return np.frombuffer(raw, np.float32).reshape(-1, ch)
 
+    check_stop(rp, job['job_id'])
     SR = 44100
     mix = pcm(B + 'audio/%s/background.wav' % proj, SR, 2).copy()
     trim = ('silenceremove=start_periods=1:'
@@ -1656,6 +1662,7 @@ def run_voices(job, rp, t_all, translated, made=None):
                       'wav': base64.b64encode(b.getvalue()).decode()})
 
     for i, x in enumerate(L):
+        check_stop(rp, job['job_id'])
         a = pcm(x['wav'], SR, 1, trim)
         nxt = (L[i + 1].get('slot', L[i + 1]['start']) if i + 1 < len(L)
                else len(mix) / SR)
@@ -1728,6 +1735,7 @@ def run_voices(job, rp, t_all, translated, made=None):
         if len(a):
             clip(k['n'], '', k['start'], a)
         print('original sound kept: line', k['n'])
+    check_stop(rp, job['job_id'])
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
     subprocess.run(
@@ -1803,23 +1811,29 @@ def handle_job(job, rp):
             made = None
             if 'prepare' in do:
                 out.update(run_prepare(job, rp))
+            check_stop(rp, job['job_id'])
             if 'lines' in do:
                 r = run_lines(job, rp, t_all)
                 out.update(r)
                 made = r.get('lines')
+            check_stop(rp, job['job_id'])
             if 'marks' in do:
                 out.update(run_marks(
                     job, rp, t_all, made))
+            check_stop(rp, job['job_id'])
             if 'lipsounds' in do:
                 out.update(run_lipsounds(
                     job, rp, t_all, made))
+            check_stop(rp, job['job_id'])
             if 'translate' in do:
                 out.update(run_translate(
                     job, rp, t_all, made))
+            check_stop(rp, job['job_id'])
             if 'voices' in do:
                 out.update(run_voices(
                     job, rp, t_all, out.get('translation'),
                     out.get('lines')))
+            check_stop(rp, job['job_id'])
             out['action'] = act
             out['total_s'] = round(
                 time.time() - t_all)
