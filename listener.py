@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N41 tone'
+VERSION = 'N42 check'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -484,10 +484,10 @@ PROMPTS['subs.v1'] = (
  'voice before choosing: a large face is not CU '
  'if it is the listener. Look closely at very '
  'short lines. Also give tone: a few English '
- 'words on how the original voice says it '
- '(emotion and intonation only, such as '
- '"reassuring" or "surprised question"; never '
- 'accent, age or gender). Below are words heard in the sound, with '
+ 'words on the intonation and energy of the '
+ 'original voice (such as "calm statement" or '
+ '"quick question"); no emotion words, and never '
+ 'accent, age or gender. Below are words heard in the sound, with '
  'their times. Look at the picture at each of '
  'those times so that no subtitle is missed. '
  'Write only text that is really shown, never '
@@ -594,7 +594,7 @@ def run_lines(job, rp, t_all):
     if os.path.exists(lf):
         d = read_json(lf)
         if d and d.get('lines') and (
-                d.get('ver') == 'subs4'
+                d.get('ver') == 'subs5'
                 if job.get('burned')
                 else not d.get('burned')):
             print('lines already made: reused')
@@ -625,7 +625,7 @@ def run_lines(job, rp, t_all):
         L, extra = subtitle_lines(words, ans)
         write_json(lf, {
             'format': 'dublines1', 'model': mdl,
-            'burned': True, 'ver': 'subs4', 'raw': ans, 'lines': L})
+            'burned': True, 'ver': 'subs5', 'raw': ans, 'lines': L})
         print('====== LINES (from subtitles) ======')
         for i, l in enumerate(L):
             print('%d) %.2f-%.2f %s %s | words heard %s'
@@ -1357,7 +1357,80 @@ def cut_lead(path):
         w.writeframes(a[max(0, q - 3) * h:].tobytes())
     return True
 
+MATCH = 0.6  # untested limit
+_WM = {}
+
+def heard_words(path):
+    if not _WM:
+        from faster_whisper import WhisperModel
+        _WM['m'] = WhisperModel('large-v3', device='cpu',
+                                compute_type='int8')
+    segs, _ = _WM['m'].transcribe(
+        path, language='eu', beam_size=5,
+        word_timestamps=True,
+        condition_on_previous_text=False)
+    return [(w.word, w.start) for q in segs
+            for w in (q.words or [])]
+
+def like(a, b):
+    import difflib
+    return difflib.SequenceMatcher(
+        None, norm(a), norm(b), autojunk=False).ratio()
+
+def cut_before(path, t):
+    import wave
+    with wave.open(path) as w:
+        d = w.readframes(w.getnframes())
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(d[int(t * 24000) * 2:])
+
+def checked(path, say):
+    # listen back: drop sounds before the first word,
+    # and score how much of the text is heard
+    clean_wav(path)
+    hw = heard_words(path)
+    if is_short(say):
+        for i, (w, t) in enumerate(hw):
+            if like(w, say.split()[0]) >= MATCH:
+                if i and t > 0.15:
+                    cut_before(path, t - 0.08)
+                    print('   cut an extra sound before:', say)
+                    hw = hw[i:]
+                break
+    return like(' '.join(w for w, _ in hw), say)
+
 def voice_line(say, v, path, tone):
+    style = 'restrained, conversational'
+    if tone:
+        style += ', ' + tone
+    err = make_voice(say, v, path, style)
+    if err:
+        return err
+    try:
+        score = checked(path, say)
+        if score >= MATCH:
+            return ''
+        print('   unclear voice (%.2f), making it again'
+              % score, say)
+        again = path + '.again'
+        if not make_voice(say, v, again,
+                          'clear, restrained'):
+            score2 = checked(again, say)
+            if score2 > score:
+                os.replace(again, path)
+                score = score2
+            else:
+                os.remove(again)
+        if score < MATCH:
+            print('   CHECK BY EAR:', say)
+    except Exception as e:
+        print('   voice not checked:', str(e)[:200])
+    return ''
+
+def make_voice(say, v, path, tone):
     if is_short(say):
         tmp = path + '.tmp'
         err = tts(LEAD + ' <long pause> ' + say, v, tmp, tone)
@@ -1393,6 +1466,7 @@ def spoken(text, opt):
     return text
 
 FAST = 1.25
+PAST = 0.5  # chosen after seeing clipB
 
 def shorter(proj, L, i):
     # whole-meaning versions written from the English
@@ -1423,8 +1497,10 @@ def shorter(proj, L, i):
         except Exception as e:
             print('shorter version not made:', str(e)[:200])
             return ''
-    best = min(cache[k], key=len, default='')
-    return best if len(best) < len(x['eu']) else ''
+    best = min(cache[k], key=lambda t: len(norm(t)),
+               default='')
+    return best if best and len(norm(best)) < len(
+        norm(x['eu'])) else ''
 
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
@@ -1452,8 +1528,11 @@ def run_voices(job, rp, t_all, translated, made=None):
     saved = read_json(P + proj + '_lines.json') or {}
     tones = {l.get('text'): l.get('tone', '')
              for l in saved.get('lines', [])}
+    shots = {l.get('text'): l.get('shot', '')
+             for l in saved.get('lines', [])}
     for x in L:
         x['tone'] = tones.get(x.get('text'), '')
+        x['shot'] = shots.get(x.get('text'), '')
     voices = {}
     for x in L:
         who = x.get('who') or 'P1'
@@ -1569,6 +1648,9 @@ def run_voices(job, rp, t_all, translated, made=None):
                            if k['start'] >= x['end'] - 0.05])
         room = max(nxt - x['start'],
                    x['end'] - x['start'], 0.3)
+        avail = room
+        if x['shot'] != 'N':
+            room = min(room, max(x['end'] - x['start'], 0.3) + PAST)
         f = len(a) / SR / room
         # only text written by this run: never yours
         if f > FAST and x['n'] in new:
@@ -1589,6 +1671,9 @@ def run_voices(job, rp, t_all, translated, made=None):
                             if t['n'] == x['n']:
                                 t['basque'] = alt
                         f = len(a) / SR / room
+        # never faster than FAST just to fit the mouth,
+        # but never into the next line
+        f = min(f, max(FAST, len(a) / SR / avail))
         if f > 1.01:
             chain, r = [], f
             while r > 2:
