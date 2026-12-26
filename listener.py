@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N38 shots'
+VERSION = 'N40 short'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1237,9 +1237,11 @@ def tts(text, voice, path):
     body = {'contents': [{'parts': [{'text': text}]}],
             'generationConfig': {
                 'responseModalities': ['AUDIO'],
-                'speechConfig': {'voiceConfig': {
-                    'prebuiltVoiceConfig': {
-                        'voiceName': voice}}}}}
+                'speechConfig': {
+                    'languageCode': 'eu-ES',
+                    'voiceConfig': {
+                        'prebuiltVoiceConfig': {
+                            'voiceName': voice}}}}}
     last = 'no voice model left today'
     for mdl in tts_models(key):
         if mdl in SPENT:
@@ -1261,6 +1263,13 @@ def tts(text, voice, path):
                     print('   made by', mdl)
                     return ''
                 last = '%d %s' % (r.status_code, r.text[:900])
+                sc = body['generationConfig']['speechConfig']
+                if r.status_code == 400 and 'languageCode' in sc \
+                        and 'language' in r.text.lower():
+                    print('   WARNING: eu-ES refused, voice '
+                          'made without it:', last[:300])
+                    del sc['languageCode']
+                    continue
                 # only a used-up DAILY quota changes the model
                 if r.status_code == 429 and 'PerDay' in r.text:
                     SPENT.add(mdl)
@@ -1315,6 +1324,39 @@ def spoken(text, opt):
             for p in parts)
     return text
 
+FAST = 1.25
+
+def shorter(proj, L, i):
+    # whole-meaning versions written from the English
+    import hashlib
+    x = L[i]
+    cf = P + proj + '_translation.json'
+    cache = read_json(cf) or {}
+    k = 'short.' + hashlib.sha1((
+        x['text'] + '|' + x['eu']).encode()).hexdigest()[:12]
+    if k not in cache:
+        near = ' / '.join(
+            y.get('text', '') for y in L[max(0, i - 2):i + 3])
+        try:
+            ans, _ = gem_json(
+                'Write three different translations into '
+                'natural, correct spoken Basque of ONE film '
+                'line, for dubbing. Each must keep the WHOLE '
+                'meaning in complete, idiomatic Basque. '
+                'Prefer compact ways of saying it, but drop '
+                'nothing. Neighbouring lines, for context '
+                'only: ' + near + '\nThe line: ' + x['text']
+                + '\nAnswer ONLY with a JSON list of three '
+                'strings.', None)
+            cache[k] = [' '.join(str(a).split())
+                        for a in ans if str(a).strip()]
+            write_json(cf, cache)
+        except Exception as e:
+            print('shorter version not made:', str(e)[:200])
+            return ''
+    best = min(cache[k], key=len, default='')
+    return best if len(best) < len(x['eu']) else ''
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -1350,7 +1392,7 @@ def run_voices(job, rp, t_all, translated, made=None):
         v = voices[x.get('who') or 'P1']
         x['say'] = spoken(x['eu'], opt)
         x['wav'] = folder + hashlib.sha1(
-            (v + '|' + x['say']).encode()).hexdigest()[:12] + '.wav'
+            (v + '|eu-ES|' + x['say']).encode()).hexdigest()[:12] + '.wav'
         if os.path.exists(x['wav']):
             continue
         msg = 'voice %d of %d' % (i + 1, len(L))
@@ -1454,6 +1496,26 @@ def run_voices(job, rp, t_all, translated, made=None):
         room = max(nxt - x['start'],
                    x['end'] - x['start'], 0.3)
         f = len(a) / SR / room
+        # only text written by this run: never yours
+        if f > FAST and x['n'] in new:
+            alt = shorter(proj, L, i)
+            if alt:
+                v = voices[x.get('who') or 'P1']
+                say = spoken(alt, opt)
+                wav = folder + hashlib.sha1((
+                    v + '|eu-ES|' + say).encode()
+                    ).hexdigest()[:12] + '.wav'
+                if os.path.exists(wav) or not tts(say, v, wav):
+                    clean_wav(wav)
+                    a2 = pcm(wav, SR, 1, trim)
+                    if len(a2) < len(a):
+                        print('line %d shorter version: %s -> %s'
+                              % (x['n'], x['eu'], alt))
+                        x['eu'], x['wav'], a = alt, wav, a2
+                        for t in translated:
+                            if t['n'] == x['n']:
+                                t['basque'] = alt
+                        f = len(a) / SR / room
         if f > 1.01:
             chain, r = [], f
             while r > 2:
