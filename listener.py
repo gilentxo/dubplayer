@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N47 apostrophe'
+VERSION = 'N48 video check'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -137,6 +137,62 @@ def transcribe_words(voice, wf, lang):
     return rows, info.language, round(
         info.language_probability, 2)
 
+LEN_TOL = 1.0  # seconds; a guess, only for old projects
+
+def fingerprint(path):
+    import hashlib
+    h = hashlib.sha1()
+    with open(path, 'rb') as f:
+        for part in iter(lambda: f.read(1 << 20), b''):
+            h.update(part)
+    return h.hexdigest()
+
+def check_video(proj, vp, page_has_lines):
+    # old sound, words and lines must not serve a new video
+    A = B + 'audio/' + proj + '/'
+    mark = A + 'video.json'
+    orig = A + 'original.wav'
+    old = [p for p in (
+        orig, A + 'voice.wav', A + 'background.wav',
+        B + 'scripts/' + proj + '_words.csv',
+        P + proj + '_lines.json') if os.path.exists(p)]
+    now = fingerprint(vp)
+    seen = (read_json(mark) or {}).get('sha1')
+    moved = []
+    if old and seen != now:
+        same = False
+        if not seen and os.path.exists(orig):
+            a, v = video_seconds(orig), video_seconds(vp)
+            same = bool(a and v and abs(a - v) <= LEN_TOL)
+            if same:
+                print('video check: old project, same length '
+                      '(%.1f s): files kept, not proof it is '
+                      'the same video' % v)
+        if not same:
+            if page_has_lines:
+                raise RuntimeError(
+                    'VIDEO CHANGED: the name "' + proj + '" was '
+                    'used for another video, and this project '
+                    'already has lines. Make a new project with '
+                    'a new name. No file was changed.')
+            tag = '_old_' + time.strftime('%Y%m%d_%H%M%S')
+            out = B + 'output/' + proj
+            for p in old + [out + '_dubbed.mp4',
+                            out + '_dub.m4a']:
+                if os.path.exists(p):
+                    base, ext = os.path.splitext(p)
+                    os.rename(p, base + tag + ext)
+                    moved.append(os.path.relpath(base + tag + ext, B))
+            print('VIDEO CHANGED: old files renamed:')
+            for m in moved:
+                print('  ', m)
+    os.makedirs(A, exist_ok=True)
+    with open(mark, 'w', encoding='utf-8') as f:
+        json.dump({'name': os.path.basename(vp), 'sha1': now}, f)
+    with open(mark, encoding='utf-8') as f:
+        assert json.load(f)['sha1'] == now, 'video.json not saved'
+    return moved
+
 def run_prepare(job, rp):
     t_all = time.time()
     proj = job['project']
@@ -146,6 +202,7 @@ def run_prepare(job, rp):
         raise RuntimeError(
             'video not found in clips/: ' + vn)
     lang = job.get('language')
+    moved = check_video(proj, vp, bool(job.get('ctx')))
     A = B + 'audio/' + proj + '/'
     os.makedirs(A, exist_ok=True)
     os.makedirs(B + 'scripts', exist_ok=True)
@@ -222,6 +279,7 @@ def run_prepare(job, rp):
         'language_probability': prob,
         'video_seconds': video_seconds(vp),
         'seconds': secs, 'skipped': skipped,
+        'renamed_old': moved,
         'total_s': round(time.time() - t_all),
         'first_words': ' '.join(first),
         'files': ['audio/' + proj + '/original.wav',
