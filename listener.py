@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N50 gpu worker'
+VERSION = 'N51 big video'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -517,6 +517,10 @@ def start_of(ws):
         s = e - 0.5
     return s
 
+# Gemini takes 100 MB in one request and the video grows by
+# a third when encoded, so 70 MB leaves room for the text
+VIDEO_MAX = 70e6
+
 def gem_json(prompt, video_path, models=(
         'gemini-3.8-flash',
         'gemini-3.5-flash-lite'), fps=2):
@@ -532,10 +536,12 @@ def gem_json(prompt, video_path, models=(
     parts = [{'text': prompt}]
     if video_path:
         data = open(video_path, 'rb').read()
-        if len(data) > 15e6:
+        if len(data) > VIDEO_MAX:
             raise RuntimeError(
-                'video over 15 MB: too big to '
-                'send in one request')
+                'video is %.0f MB, over the 70 MB limit for '
+                'one request' % (len(data) / 1e6))
+        print('  sending the video to Gemini: %.1f MB'
+              % (len(data) / 1e6))
         parts.insert(0, {
             'inline_data': {
                 'mime_type': 'video/mp4',
