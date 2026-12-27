@@ -127,7 +127,6 @@ b.pm.live{background:#ffd400;color:#000!important;border-radius:3px;box-shadow:0
 <div class="row" data-tab="cu"><label class="btn">Pick close-ups (.csv)<input id="fc" type="file" accept=".csv,.txt"></label><button id="cusave">Close-ups CSV</button><label><input type="checkbox" id="tkC" checked> Show on cards</label></div>
 <div class="row" data-tab="lip" id="lipTb"><label class="btn">Pick lip sounds (.csv)<input id="fp" type="file" accept=".csv,.txt"></label><button id="lipsave">Word sounds CSV</button><label class="btn">Pick line sounds (.csv)<input id="fq" type="file" accept=".csv,.txt"></label><button id="qsave">Line sounds CSV</button></div>
 <div class="row" data-tab="tr"><label class="btn">Load translation (.csv or .srt)<input id="fb" type="file" accept=".csv,.srt,.txt"></label><select id="trmode" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="empty">loading: fill empty lines only</option><option value="all">loading: replace all lines</option></select><button class="alt" id="gdtr">Translation from Drive</button><button id="trsave">Basque CSV</button><label class="btn">Pick Basque marks (.csv)<input id="fbm" type="file" accept=".csv,.txt"></label><button id="trsavem">Basque marks CSV</button><label><input type="checkbox" id="euA"> open sound: also the letter a</label><span id="trcols" hidden style="font-size:14px;color:var(--mut)">Text column <select id="trcT"></select> Line column <select id="trcL"></select></span></div>
-<div id="mtrow" style="display:none"><input id="gkey" type="password" placeholder="Gemini key (kept in this browser)" style="font-size:14px;padding:8px;width:190px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><button class="alt" id="gsave">Save key</button><button class="alt" id="gforget">Forget key</button><button id="mtgo">Machine translation: empty lines</button></div>
 <div id="lipEd" data-tab="lip" style="margin:8px 0"><b>Lip sounds</b> <span style="font-size:13px;color:var(--mut)">tap a word to add or remove the chosen sound.</span><div class="row"><select id="lipside"><option value="en">words: English</option><option value="eu">words: Basque</option></select><select id="lipscope"><option value="line">applies to: this line only</option><option value="all">applies to: this word in every line</option></select><select id="lipset"><option value="L">sound: lips closing (L)</option><option value="T">sound: teeth on lip (T)</option><option value="O">sound: open O (O)</option></select></div><div id="lipw" style="display:flex;flex-wrap:wrap"></div></div>
 <div class="row one" id="nav"><button class="alt prevb">‹ Prev</button><select id="lsel" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select><button class="alt nextb">Next ›</button></div>
 <div data-tab="rec" id="recp" style="margin:8px 0"><div class="row">Woman <select id="vW" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option>Leda</option><option>Aoede</option><option>Zephyr</option><option>Kore</option></select> Man <select id="vM" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option>Charon</option><option>Puck</option><option>Orus</option><option>Fenrir</option></select></div><label style="display:block;font-size:14px"><input type="checkbox" id="vJ" checked> Say the letter J as Y</label><div style="font-size:14px;margin-top:6px">Say these words differently (one per line: word = how to say it). Your text is not changed.</div><textarea id="vSay" rows="3" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;font-size:16px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></textarea><div class="row"><button id="mkdub">Make dub</button><button class="alt" id="newdub" style="display:none">Load new dub</button></div><div id="mkinfo" style="font-size:14px;margin:4px 0">Makes the machine voices from the Basque lines in Colab. Start the launcher cell first.</div><b>Your own recording</b> <span style="font-size:13px;color:var(--mut)">The video plays muted while you record. Takes stay stored in this browser until you record them again.</span><div class="row one"><select id="rtake" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select></div><div class="row one"><select id="rvoice" style="flex:1;min-width:0;font-size:15px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"></select></div><div id="rinfo" style="font-size:14px;margin:4px 0"></div><div class="row one"><button id="rrec">Record take</button><button class="alt" id="rline">Record line</button><button class="alt" id="rstop">Stop</button><button class="alt" id="rpause">Pause</button></div><div class="row one"><button class="alt" id="rplay">Play take</button><button class="alt" id="rplayl">Play line</button><button class="alt" id="rplayf">Play from card</button><button class="alt" id="rplaya">Play all</button></div><div class="row one"><label class="btn">Pick background<input id="rbgf" type="file" accept="audio/*"></label><button class="alt" id="rbg">Background: off</button></div><div class="row one"><button class="alt" id="rdl">Download take</button><button class="alt" id="rdlall">Download all</button></div><div class="row one"><label class="btn">Pick audio file<input id="rfile" type="file" accept="audio/*"></label><label><input type="checkbox" id="cdon" checked> Countdown</label><select id="cdlead" style="font-size:14px;padding:6px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:4px"><option value="3">3 s</option><option value="5">5 s</option><option value="2">2 s</option></select></div></div><div id="status" style="font-size:14px;color:var(--mut)">No lines loaded.</div>
@@ -218,10 +217,8 @@ let lip={};let euLip={};
 function lipColor(w,l,p){if(!$('lipcb').checked)return '';return lipBg(w,l,p);}function lipEff(w,l,p){return (l&&l.lipx&&l.lipx[p]!==undefined)?{tag:l.lipx[p],varies:false}:lip[lk(w)];}function lipBg(w,l,p){const k=lk(w),e=lipEff(w,l,p);if(!e||!e.tag)return '';const x=e.tag.length>1?'X':e.tag,S={L:'#90caf9',T:'#ce93d8',O:'#80deea',X:'#f48fb1'},P={L:'#e3f2fd',T:'#f3e5f5',O:'#e0f7fa',X:'#fce4ec'};return e.varies?P[x]:S[x];}
 function lipOn(){return $('lipcb').checked;}
 function lipSpan(w,tag,oset,pale){const has=c=>tag.indexOf(c)>=0,cs=Array.from(w),lo=cs.map(ch=>ch.normalize('NFD')[0].toLowerCase()),col=cs.map(()=>''),low=lo.join('');for(let i=0;i<cs.length;i++){const b=lo[i];if(has('L')&&'pbm'.indexOf(b)>=0)col[i]='L';else if(has('T')&&'fv'.indexOf(b)>=0)col[i]='T';else if(has('O')&&oset.indexOf(b)>=0)col[i]='O';}const paint=(re,k)=>{const m=re.exec(low);if(m){for(let j=m.index;j<m.index+m[0].length;j++)if(!col[j])col[j]=k;}};if(has('T')&&col.indexOf('T')<0)paint(/ph|gh/,'T');if(has('O')&&col.indexOf('O')<0)paint(/aw|au|a|[eiuy]/,'O');return cs.map((ch,i)=>col[i]?'<span class="lp s'+col[i]+(pale?' pale':'')+'">'+esc(ch)+'</span>':esc(ch)).join('');}
-function lipSpanOld(w,tag,oset,pale){const has=c=>tag.indexOf(c)>=0;let out='',hit=false;for(const ch of w){const b=ch.normalize('NFD')[0].toLowerCase();let k='';if(has('L')&&'pbm'.indexOf(b)>=0)k='L';else if(has('T')&&'fv'.indexOf(b)>=0)k='T';else if(has('O')&&oset.indexOf(b)>=0)k='O';if(k){hit=true;out+='<span class="lp s'+k+(pale?' pale':'')+'">'+esc(ch)+'</span>';}else out+=esc(ch);}if(!hit){const k=tag.length?tag[0]:'';return k?'<span class="lp s'+k+(pale?' pale':'')+'">'+esc(w)+'</span>':esc(w);}return out;}
 function hlw(w,l,p){if(!lipOn())return esc(w);const e=lipEff(w,l,p);return (e&&e.tag)?lipSpan(w,e.tag,'o',e.varies):esc(w);}
 function trSync(l,m,op){const ms=l.eumarks||[];ms.filter(y=>y.source==='auto'&&y.mark===m.mark&&y.srcpos===m.pos).forEach(y=>{if(op==='del'){ms.splice(ms.indexOf(y),1);}else{const t=parseFloat(m.time);if(isFinite(t)){y.time=t;y.pos=trPosFor(l,t,trN(l));y.sure='no';}}});}
-function hlwOld(w,l,p){const c=lipColor(w,l,p);return c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w)+'</span>':esc(w);}
 function cuTag(l){if(!l.cu)return '';const c=l.cu,col=(c.src==='you'||c.sure!=='no')?'#2e9e4f':'#d98200';return ' | <b style="color:'+col+'">'+esc(c.tier)+(c.src==='you'?' \u2713':(c.sure==='no'?'~':''))+'</b>';}
 function cardHtml(l,i){return '<div class="t">'+(i+1)+(tk('tkL')?' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s':'')+(tk('tkC')?cuTag(l):'')+hdrMarks(l)+'</div>'+cardBody(l);}
 const ONOFF=/^\((ON|OFF|ON-OFF|OFF-ON|DE)\??\)$/;
@@ -236,11 +233,8 @@ function tokOf(pm,wh,wn,l,nw){return {h:pm.map(x=>mkHtml(x,l,nw)).concat(wh===nu
 function enPlain(l){const w=wordsOf(l.text),m=tk('tkM')?(l.marks||[]):[],toks=[];let pm=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>pm.push(x));if(p<w.length){toks.push(tokOf(pm,hlw(w[p],l,p),w[p].length,l,w.length));pm=[];}}if(pm.length)toks.push(tokOf(pm,null,0,l,w.length));return wrapTok(toks);}
 function euPlain(l){const w=euWords(l.eu),m=tk('tkM')?(l.eumarks||[]).filter(x=>x.pos!==null&&x.pos!==undefined):[],toks=[];let pm=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>pm.push(x));if(p<w.length){toks.push(tokOf(pm,lipOn()?lipSpan(w[p],euEff(l,w[p],p),$('euA').checked?'oa':'o',false):esc(w[p]),w[p].length,l,w.length));pm=[];}}if(pm.length)toks.push(tokOf(pm,null,0,l,w.length));return wrapTok(toks);}
 function hdrMarks(l){return '';const m=(l.marks||[]).filter(x=>ONOFF.test(x.mark)).slice().sort((a,b)=>a.pos-b.pos);return m.map(x=>' | <b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>').join('');}
-function enPlainOld(l){return wordsOf(l.text).map((w,p)=>hlw(w,l,p)).join(' ');}
-function euPlainOld(l){return euWords(l.eu).map((w,p)=>{const c=euBg(euEff(l,w,p));return c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w)+'</span>':esc(w);}).join(' ');}
 function euMtxt(l){const w=euWords(l.eu);if(!w.length)return '';const m=(tk('tkM')?(l.eumarks||[]):[]).filter(x=>x.pos!==null&&x.pos!==undefined),out=[];for(let p=0;p<=w.length;p++){m.filter(x=>Math.min(x.pos,w.length)===p).forEach(x=>out.push('<b style="color:'+(x.sure==='no'?'#d98200':'#2e9e4f')+'">'+esc(x.mark+(x.sure==='no'&&x.mark.indexOf('?')<0?'~':''))+'</b>'));if(p<w.length){const c=euBg(euTag(w[p]));out.push(c?'<span style="background:'+c+';color:#000;padding:1px 3px;border-radius:3px">'+esc(w[p])+'</span>':esc(w[p]));}}return out.join(' ');}
 function cardBody(l){const sl=$('cardmode'),mode=sl?sl.value:'both',en=enPlain(l),eu=euPlain(l);if(mode==='en')return en;if(mode==='eu')return eu||'<i style="color:var(--mut)">(no Basque)</i>';return en+(eu?'<div style="border-top:1px solid var(--bd);margin-top:4px;padding-top:4px">'+eu+'</div>':'');}
-function cardHtmlOld(l,i){return '<div class="t">'+(i+1)+' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s</div>'+mtxt(l);}
 function build(){
   rail.classList.toggle('has',lines.length>0);fillSel();const sc=rail.scrollLeft;
   rail.innerHTML=lines.map((l,i)=>'<div class="card'+(i===sel?' sel':'')+'">'+cardHtml(l,i)+'</div>').join('');
@@ -672,7 +666,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 26-Dec srt 58');
+say('page version: 27-Dec close 59');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -773,52 +767,9 @@ $('gdsave').onclick=async()=>{if(!lines.length&&!meta){say('no lines to save');r
   }catch(e){gdErr(e);}};
 
 /* ===== Machine translation (draft only) and drafts ===== */
-const GM='https://generativelanguage.googleapis.com/v1beta/models/',MTM=['gemini-3.8-flash','gemini-3.5-flash-lite'],CPS=14.3;
-let sessKey='',mtArmed=0,drArmed=0,drallArmed=0,mtBusy=false;
-function getKey(){if(sessKey)return sessKey;try{return localStorage.getItem('dub_gkey')||'';}catch(e){return '';}}
-$('gsave').onclick=()=>{const k=$('gkey').value.trim();if(!k){say('Type your Gemini key in the box first.');return;}
-  $('gkey').value='';try{localStorage.setItem('dub_gkey',k);sessKey='';say('Gemini key kept in this browser (never in the project file).');}catch(e){sessKey=k;say('This browser would not keep the key: it is used until the page closes.');}};
-$('gforget').onclick=()=>{sessKey='';try{localStorage.removeItem('dub_gkey');}catch(e){}say('Gemini key forgotten.');};
-function mtReset(){mtArmed=0;$('mtgo').textContent='Machine translation: empty lines';}
-async function mtCall(prompt,key){
-  const body={contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:'application/json'}};
-  let last='';
-  for(const m of MTM){
-    for(let k=0;k<2;k++){
-      let r;try{r=await fetch(GM+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});}
-      catch(e){throw new Error('NETWORK');}
-      say('Gemini '+m+' status '+r.status);
-      if(r.status===503){await new Promise(z=>setTimeout(z,8000));continue;}
-      if(r.status!==200){last=(await r.text()).slice(0,200);break;}
-      try{const j=await r.json();const t=j.candidates[0].content.parts.map(p=>p.text||'').join('');return JSON.parse(t);}catch(e){last='answer not readable';break;}
-    }
-  }
-  throw new Error(last||'no answer');}
-$('mtgo').onclick=async()=>{
-  if(mtBusy)return;
-  if(!lines.length){say('Load the project first.');return;}
-  const idx=lines.map((l,i)=>(l.text||'').trim()&&!(l.eu||'').trim()?i:-1).filter(i=>i>=0);
-  if(!idx.length){say('Every line already has Basque.');return;}
-  const key=getKey();if(!key){say('Type your Gemini key, press Save key, then try again.');return;}
-  if(Date.now()-mtArmed>7000){mtArmed=Date.now();$('mtgo').textContent='Send '+idx.length+' English lines to Google? Tap again';
-    say('This sends the English text of '+idx.length+' lines to Google (free tier: Google may use it and people may read it). Tap the button again within 7 s to send.');setTimeout(()=>{if(Date.now()-mtArmed>6900)mtReset();},7200);return;}
-  mtReset();mtBusy=true;$('mtgo').disabled=true;
-  try{
-    snap();let got=0;
-    for(let a=0;a<idx.length;a+=40){
-      const chunk=idx.slice(a,a+40);
-      const rows=chunk.map(i=>{const l=lines[i];return (i+1)+' | '+(l.who||'')+' | '+Math.max(5,Math.round(CPS*(l.end-l.start)))+' | '+l.text.replace(/\s+/g,' ').trim();}).join('\n');
-      const pr='Translate these English film dialogue sentences into natural spoken Basque for dubbing. Columns: n | speaker | maximum characters | English. Keep tone and meaning, stay near the maximum, plain text with punctuation. Answer ONLY with a JSON list of objects with the keys n and basque.\n'+rows;
-      say('asking Gemini for lines '+(chunk[0]+1)+' to '+(chunk[chunk.length-1]+1)+' ...');
-      const ans=await mtCall(pr,key);
-      (ans||[]).forEach(o=>{const L=lines[parseInt(o.n,10)-1];if(L&&o.basque){L.eudraft=String(o.basque).replace(/\s+/g,' ').trim();got++;}});
-    }
-    persist();renderTr(false);say('machine drafts: '+got+' of '+idx.length+' lines. They are in the draft box, not in your Basque.');
-  }catch(e){
-    if(e.message==='NETWORK')say('Could not reach Google from this page. This works only on your own GitHub copy (not the claude.ai preview), with a working connection.');
-    else say('Machine translation failed: '+e.message);
-  }
-  mtBusy=false;$('mtgo').disabled=false;};
+let drArmed=0,drallArmed=0;
+/* the old translate box is gone: forget the Gemini key it kept */
+try{localStorage.removeItem('dub_gkey');}catch(e){}
 $('druse').onclick=()=>{const l=lines[sel];if(!l)return;
   if(!l.eudraft){say('This line has no draft.');return;}
   if((l.eu||'').trim()&&Date.now()-drArmed>5000){drArmed=Date.now();say('This line already has your Basque. Tap "Use draft here" again within 5 s to replace it.');return;}
@@ -833,7 +784,25 @@ $('drdel').onclick=()=>{const n=lines.filter(l=>l.eudraft).length;if(!n){say('No
   drdelArmed=0;snap();lines.forEach(l=>{l.eudraft='';});persist();renderTr(false);say('drafts cleared.');};
 
 /* ===== Create project (page 24) ===== */
-let meta=null,cpSize=0,cpArm=0;const cpF={video:null,srt:null,tr:null},cpRef={srt:null,tr:null};
+let meta=null,cpSize=0;
+/* a question that cannot be missed on a phone */
+function ask(text,yes){return new Promise(res=>{const d=document.createElement('div');d.id='ask';d.setAttribute('role','alertdialog');d.setAttribute('aria-label',text);
+  d.style.cssText='position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  const b=document.createElement('div');b.style.cssText='background:var(--card);color:var(--fg);border:2px solid var(--bad);border-radius:8px;padding:16px;max-width:420px';
+  const p=document.createElement('p');p.textContent=text;p.style.cssText='margin:0 0 12px;font-size:16px';
+  const r=document.createElement('div');r.className='row';
+  const mk=(t,c,v)=>{const x=document.createElement('button');x.textContent=t;x.className=c;x.onclick=()=>{d.remove();res(v);};r.appendChild(x);return x;};
+  mk(yes,'danger',true);const no=mk('Cancel','alt',false);b.appendChild(p);b.appendChild(r);d.appendChild(b);document.body.appendChild(d);no.focus();});}
+/* clear the open project: forget it in this browser and start the page again */
+async function closeProject(){
+  if(jobBusy){say('A job is waiting for Colab: use Run > Stop run first.');return;}
+  if(recObj){say('Stop the recording first.');return;}
+  if(!(await ask(dirty?'This project has changes that are NOT saved. Closing loses them. To keep them, tap Cancel and save first.':'Close the project? Your files in Drive and your recordings are kept.',dirty?'Close and lose changes':'Close project')))return;
+  reopening=true;/* stops the automatic keeping of the last project */
+  if(asTimer)clearTimeout(asTimer);
+  if(!idb)await idbOpen();
+  if(idb)await new Promise(res=>{const t=idb.transaction('t','readwrite');t.objectStore('t').delete('last|project');t.oncomplete=res;t.onerror=res;});
+  dirty=false;location.reload();}const cpF={video:null,srt:null,tr:null},cpRef={srt:null,tr:null};
 const CPSTEPS=[['lines','Lines'],['marks','Marks'],['cu','Close-ups'],['lip','Lip sounds'],['tr','Translation'],['voices','Voices and dubbing']];
 $('cpsteps').innerHTML=CPSTEPS.map(x=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-step="'+x[0]+'" checked> '+x[1]+': automatic</label>').join('');
 function cpModeUi(){const a=$('cpmode').value==='auto';$('cpsteps').style.display=a?'none':'block';$('cpmodeinfo').textContent=a?'The Fully automatic button runs every step, voices included. After it, you can edit each tab and run the dubbing again in the Dubbing tab.':'Tick the steps the machine does; the unticked ones you do by hand.';}
@@ -875,8 +844,7 @@ $('cpcreate').onclick=async()=>{
   const name=$('cpname').value.trim().replace(/[^A-Za-z0-9_-]+/g,'_');
   if(!name){say('Give the project a name (letters, numbers, - and _).');return;}
   if(!v.src){say('Choose the video first (required).');return;}
-  if((lines.length||meta)&&dirty&&Date.now()-cpArm>6000){cpArm=Date.now();say('The open project has changes that are not saved. Tap Create project again within 6 s to replace it.');return;}
-  cpArm=0;
+  if((lines.length||meta)&&dirty&&!(await ask('The open project has changes that are NOT saved. Creating a new one loses them.','Create and lose changes')))return;
   const steps={};document.querySelectorAll('#cpsteps input').forEach(c=>{steps[c.dataset.step]=c.checked;});
   const mode=$('cpmode').value;if(mode==='auto')CPSTEPS.forEach(x=>{steps[x[0]]=true;});
   lines=[];lip={};euLip={};extra=[];hist=[];sel=-1;trRaw=null;gdProj=null;prjVideo=null;lname='';
@@ -1191,7 +1159,7 @@ $('gdft').onclick=()=>drChoose('temp','temp');$('gdfc').onclick=()=>drChoose('li
 gdFolderInfo=function(){const f=gdFolders(),g=x=>x?x.name:'not chosen';$('gdfinfo').textContent='basque-dubbing: '+g(f.base)+' | projects: '+g(f.proj)+' | Lines: '+g(f.lines)+' | Translation: '+g(f.tr)+' | temp: '+g(f.temp);};gdFolderInfo();
 const MENUS={
  file:[['Open','',()=>subMenu('file','Open which file?',OPENS)],['Save','',()=>subMenu('file','Save which file?',SAVES)]],
- project:[['Open Project','Pick a project file (.json) from this device',click('fprj')],['Save Project','Download the project (.json) to this device',click('saveprj')],'-',['New project...','',click('cpopen')]],
+ project:[['Open Project','Pick a project file (.json) from this device',click('fprj')],['Save Project','Download the project (.json) to this device',click('saveprj')],'-',['New project...','',click('cpopen')],['Close Project','Clear the open project from the app',closeProject]],
  drive:[['Open Project','',click('gdopen')],['Save Project','',click('gdsave')],'-',['Open File','',drOpen],['Save File','',drSaveMenu,0,0,1],'-',['Drive Settings','',()=>showGd(true)]],
  video:[['Load Video','Pick a video from this device',click('fv')],['Save Video','not available yet',()=>say('Save Video: the page cannot make a video file. The dubbed video is made by the notebook (Colab) and written to Drive. Nothing was saved.'),true]],
  colab:[['Open Colab','',click('colabbtn')],['Check Notebook','',needProj(click('nbcheck'))]],
