@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N48 video check'
+VERSION = 'N49 gpu'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -89,6 +89,78 @@ def video_seconds(path):
     except Exception:
         return None
 
+USED = {}  # which processor each tool used
+GPU = {'off': False, 'libs': None}
+
+def has_gpu():
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except Exception:
+        return False
+
+def gpu_libs():
+    # Whisper needs cuBLAS 12 and cuDNN 9 loaded before use
+    if GPU['libs'] is None:
+        import ctypes, sysconfig
+        root = sysconfig.get_paths()['purelib'] + '/nvidia/'
+
+        def files():
+            return (glob.glob(root + 'cublas/lib/*.so.12')
+                    + glob.glob(root + 'cudnn/lib/*.so.9'))
+        try:
+            names = ' '.join(files())
+            if 'libcublas.so.12' not in names \
+                    or 'libcudnn.so.9' not in names:
+                print('installing GPU libraries for Whisper ...')
+                subprocess.run(
+                    [sys.executable, '-m', 'pip', 'install',
+                     '-q', 'nvidia-cublas-cu12',
+                     'nvidia-cudnn-cu12==9.*'], check=True)
+            left = files()
+            if not left:
+                raise OSError('GPU libraries not found')
+            for _ in range(3):  # some need others first
+                bad = []
+                for f in left:
+                    try:
+                        ctypes.CDLL(f, mode=ctypes.RTLD_GLOBAL)
+                    except OSError:
+                        bad.append(f)
+                left = bad
+            if left:
+                raise OSError('cannot load ' + left[0])
+            GPU['libs'] = True
+        except Exception as e:
+            print('GPU libraries not ready:', str(e)[:200])
+            GPU['libs'] = False
+    return GPU['libs']
+
+_WM = {}
+
+def whisper(audio, **kw):
+    # GPU if there is one, else (or if it fails) processor
+    use = has_gpu() and not GPU['off'] and gpu_libs()
+    for dev in (['cuda'] if use else []) + ['cpu']:
+        try:
+            from faster_whisper import WhisperModel
+            if dev not in _WM:
+                _WM[dev] = WhisperModel(
+                    'large-v3', device=dev, compute_type=
+                    'float16' if dev == 'cuda' else 'int8')
+            segs, info = _WM[dev].transcribe(audio, **kw)
+            segs = list(segs)  # the work happens here
+            USED['whisper'] = 'GPU' if dev == 'cuda' else 'processor'
+            return segs, info
+        except Exception as e:
+            if dev == 'cpu':
+                raise
+            print('Whisper failed on the GPU, using the '
+                  'processor:', str(e)[:200])
+            GPU['off'] = True
+            _WM.pop('cuda', None)
+            gc.collect()
+
 def separate(orig, voice, back):
     import soundfile as sf
     import torch
@@ -103,28 +175,40 @@ def separate(orig, voice, back):
     std = x.std() + 1e-8
     inp = torch.from_numpy(
         ((x - mean) / std)[None])
-    with torch.no_grad():
-        src = apply_model(
-            model, inp, split=True,
-            overlap=0.25, shifts=0)[0]
-    src = src.numpy() * std + mean
+    src = None
+    for dev in (['cuda'] if has_gpu() else []) + ['cpu']:
+        try:
+            with torch.no_grad():
+                src = apply_model(
+                    model, inp, split=True,
+                    overlap=0.25, shifts=0, device=dev)[0]
+            src = src.cpu().numpy() * std + mean
+            USED['demucs'] = 'GPU' if dev == 'cuda' else 'processor'
+            break
+        except Exception as e:
+            if dev == 'cpu':
+                raise
+            print('voice separation failed on the GPU, using '
+                  'the processor:', str(e)[:200])
+            model.cpu()
+    print('voice separation ran on the', USED['demucs'])
     v = src[model.sources.index('vocals')]
     sf.write(voice, v.T, sr, subtype='PCM_16')
     sf.write(back, (src.sum(axis=0) - v).T, sr,
              subtype='PCM_16')
     del model, src, inp
     gc.collect()
+    if has_gpu():
+        torch.cuda.empty_cache()
 
 def transcribe_words(voice, wf, lang):
     import librosa
-    from faster_whisper import WhisperModel
     a = librosa.load(voice, sr=16000,
                      mono=True)[0]
-    wm = WhisperModel('large-v3', device='cpu',
-                      compute_type='int8')
-    segs, info = wm.transcribe(
+    segs, info = whisper(
         a, language=lang, beam_size=5,
         vad_filter=True, word_timestamps=True)
+    print('Whisper ran on the', USED['whisper'])
     rows = [(w.word.strip(), round(w.start, 2),
              round(w.end, 2),
              round(w.probability, 2))
@@ -211,6 +295,7 @@ def run_prepare(job, rp):
     back = A + 'background.wav'
     wf = B + 'scripts/' + proj + '_words.csv'
     secs, skipped = {}, []
+    USED.clear()
 
     def rep(step, msg):
         STATE['state'] = 'working'
@@ -279,6 +364,7 @@ def run_prepare(job, rp):
         'language_probability': prob,
         'video_seconds': video_seconds(vp),
         'seconds': secs, 'skipped': skipped,
+        'gpu_found': has_gpu(), 'ran_on': dict(USED),
         'renamed_old': moved,
         'total_s': round(time.time() - t_all),
         'first_words': ' '.join(first),
@@ -1613,15 +1699,10 @@ def cut_lead(path):
     return True
 
 MATCH = 0.6  # untested limit
-_WM = {}
 
 def heard_words(path):
-    if not _WM:
-        from faster_whisper import WhisperModel
-        _WM['m'] = WhisperModel('large-v3', device='cpu',
-                                compute_type='int8')
     import librosa
-    segs, _ = _WM['m'].transcribe(
+    segs, _ = whisper(
         librosa.load(path, sr=16000, mono=True)[0],
         language='eu', beam_size=5,
         word_timestamps=True,
