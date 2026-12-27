@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N49 gpu'
+VERSION = 'N50 gpu worker'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -90,7 +90,7 @@ def video_seconds(path):
         return None
 
 USED = {}  # which processor each tool used
-GPU = {'off': False, 'libs': None}
+GPU = {'off': False}
 
 def has_gpu():
     try:
@@ -99,67 +99,96 @@ def has_gpu():
     except Exception:
         return False
 
-def gpu_libs():
-    # Whisper needs cuBLAS 12 and cuDNN 9 loaded before use
-    if GPU['libs'] is None:
-        import ctypes, sysconfig
-        root = sysconfig.get_paths()['purelib'] + '/nvidia/'
+# GPU Whisper runs as a separate program: its GPU libraries
+# (CUDA 12) clash with the ones torch has already loaded
+WORKER = '''
+import os, sys, json
+out = os.fdopen(os.dup(1), 'w')
+os.dup2(2, 1)  # library messages must not mix with answers
+sys.modules['torch'] = None
+import numpy as np
+from faster_whisper import WhisperModel
+model = WhisperModel('large-v3', device='cuda',
+                     compute_type='float16')
+for line in sys.stdin:
+    q = json.loads(line)
+    segs, info = model.transcribe(np.load(q['audio']), **q['kw'])
+    words = [[[w.word, w.start, w.end, w.probability]
+              for w in (s.words or [])] for s in segs]
+    out.write(json.dumps({
+        'segs': words, 'language': info.language,
+        'prob': info.language_probability}) + chr(10))
+    out.flush()
+'''
+LIBS = '/content/gpu12'
+WORK = '/content/' if os.path.isdir('/content') else '/tmp/'
 
-        def files():
-            return (glob.glob(root + 'cublas/lib/*.so.12')
-                    + glob.glob(root + 'cudnn/lib/*.so.9'))
-        try:
-            names = ' '.join(files())
-            if 'libcublas.so.12' not in names \
-                    or 'libcudnn.so.9' not in names:
-                print('installing GPU libraries for Whisper ...')
-                subprocess.run(
-                    [sys.executable, '-m', 'pip', 'install',
-                     '-q', 'nvidia-cublas-cu12',
-                     'nvidia-cudnn-cu12==9.*'], check=True)
-            left = files()
-            if not left:
-                raise OSError('GPU libraries not found')
-            for _ in range(3):  # some need others first
-                bad = []
-                for f in left:
-                    try:
-                        ctypes.CDLL(f, mode=ctypes.RTLD_GLOBAL)
-                    except OSError:
-                        bad.append(f)
-                left = bad
-            if left:
-                raise OSError('cannot load ' + left[0])
-            GPU['libs'] = True
-        except Exception as e:
-            print('GPU libraries not ready:', str(e)[:200])
-            GPU['libs'] = False
-    return GPU['libs']
+def start_worker():
+    dirs = [LIBS + '/nvidia/cublas/lib', LIBS + '/nvidia/cudnn/lib']
+    if not all(os.path.isdir(d) for d in dirs):
+        print('installing GPU libraries for Whisper ...')
+        subprocess.run(
+            [sys.executable, '-m', 'pip', 'install', '-q',
+             '--no-deps', '--target', LIBS,
+             'nvidia-cublas-cu12', 'nvidia-cudnn-cu12==9.*'],
+            check=True)
+    with open(WORK + 'whisper_gpu.py', 'w') as f:
+        f.write(WORKER)
+    env = dict(os.environ)
+    env['LD_LIBRARY_PATH'] = ':'.join(
+        dirs + [env.get('LD_LIBRARY_PATH', '')])
+    with open(WORK + 'whisper_gpu.log', 'w') as log:
+        return subprocess.Popen(
+            [sys.executable, WORK + 'whisper_gpu.py'], env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=log, text=True)
+
+def gpu_transcribe(audio, kw):
+    import numpy as np
+    from types import SimpleNamespace as NS
+    if 'cuda' not in _WM:
+        _WM['cuda'] = start_worker()
+    p = _WM['cuda']
+    np.save(WORK + 'whisper_in.npy', audio)
+    p.stdin.write(json.dumps(
+        {'audio': WORK + 'whisper_in.npy', 'kw': kw}) + '\n')
+    p.stdin.flush()
+    line = p.stdout.readline()
+    if not line:
+        with open(WORK + 'whisper_gpu.log',
+                  errors='replace') as f:
+            why = f.read().strip()[-600:]
+        raise RuntimeError('the GPU program stopped: ' + why)
+    r = json.loads(line)
+    segs = [NS(words=[NS(word=w, start=a, end=b, probability=c)
+                      for w, a, b, c in s]) for s in r['segs']]
+    return segs, NS(language=r['language'],
+                    language_probability=r['prob'])
 
 _WM = {}
 
 def whisper(audio, **kw):
     # GPU if there is one, else (or if it fails) processor
-    use = has_gpu() and not GPU['off'] and gpu_libs()
-    for dev in (['cuda'] if use else []) + ['cpu']:
+    if has_gpu() and not GPU['off']:
         try:
-            from faster_whisper import WhisperModel
-            if dev not in _WM:
-                _WM[dev] = WhisperModel(
-                    'large-v3', device=dev, compute_type=
-                    'float16' if dev == 'cuda' else 'int8')
-            segs, info = _WM[dev].transcribe(audio, **kw)
-            segs = list(segs)  # the work happens here
-            USED['whisper'] = 'GPU' if dev == 'cuda' else 'processor'
-            return segs, info
+            out = gpu_transcribe(audio, kw)
+            USED['whisper'] = 'GPU'
+            return out
         except Exception as e:
-            if dev == 'cpu':
-                raise
             print('Whisper failed on the GPU, using the '
-                  'processor:', str(e)[:200])
+                  'processor:', str(e)[-600:])
             GPU['off'] = True
-            _WM.pop('cuda', None)
-            gc.collect()
+            p = _WM.pop('cuda', None)
+            if p:
+                p.kill()
+    from faster_whisper import WhisperModel
+    if 'cpu' not in _WM:
+        _WM['cpu'] = WhisperModel('large-v3', device='cpu',
+                                  compute_type='int8')
+    segs, info = _WM['cpu'].transcribe(audio, **kw)
+    segs = list(segs)  # the work happens here
+    USED['whisper'] = 'processor'
+    return segs, info
 
 def separate(orig, voice, back):
     import soundfile as sf
