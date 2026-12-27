@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N45 srt'
+VERSION = 'N47 apostrophe'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -275,7 +275,7 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v2'] = (
+PROMPTS['translate.natural.v3'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
@@ -647,6 +647,7 @@ def srt_sentences(text):
         cue = []
         for raw in rows[k + 1:]:
             x = re.sub(r'<[^>]*>|\{[^}]*\}', '', raw)
+            x = x.replace('\u2019', "'")
             x = re.sub(r'\[[^\]]*\]|\([^)]*\)', '', x)
             dash = bool(re.match(
                 r'^\s*[-\u2013\u2014]', x))
@@ -1136,6 +1137,25 @@ def context_of(l):
         bits.append('ends: ' + b)
     return '; '.join(bits) or '-'
 
+NEAR_LINES = 4
+
+def around(lines, chunk):
+    # neighbouring lines, so a batch edge hides nothing
+    first, last = chunk[0]['n'], chunk[-1]['n']
+    ns = [x['n'] for x in lines]
+    a, b = ns.index(first), ns.index(last)
+    near = (lines[max(0, a - NEAR_LINES):a]
+            + lines[b + 1:b + 1 + NEAR_LINES])
+    if not near:
+        return ''
+    return ('Neighbouring lines, for context only: do '
+            'NOT translate or return them. Keep "you" '
+            'singular or plural consistently with them.\n'
+            + '\n'.join('%d | %s | %s' % (
+                x['n'], x.get('who', ''), x['text'])
+                for x in near)
+            + '\nThe lines to work on:\n')
+
 def translate_variant(job, rp, t_all, made, variant):
     import hashlib
     proj = job['project']
@@ -1143,7 +1163,7 @@ def translate_variant(job, rp, t_all, made, variant):
         variant if variant == 'context'
         else 'plain')
     if variant == 'natural':
-        pid = 'translate.natural.v2'
+        pid = 'translate.natural.v3'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -1154,6 +1174,7 @@ def translate_variant(job, rp, t_all, made, variant):
                 'marks': l.get('marks', [])}
                for i, l in enumerate(made)]
     need_n = job.get('need')
+    whole = [l for l in ctx if l.get('text')]
     src = []
     for l in ctx:
         if not l.get('text'):
@@ -1226,7 +1247,8 @@ def translate_variant(job, rp, t_all, made, variant):
                    + (' (' + vg + ')' if vg else '')
                    + '. ') if vt else ''
             head = head.replace('{VIDEO}', vid)
-        ans, mdl = gem_json(head + rows, None)
+        ans, mdl = gem_json(
+            head + around(whole, chunk) + rows, None)
         by = {x['n']: x for x in chunk}
         for o in ans:
             try:
@@ -1311,7 +1333,7 @@ def proofread(job, rp, t_all, src, res):
             for r in chunk)
         try:
             ans, _ = gem_json(
-                PROOF + rows, None,
+                PROOF + around(src, chunk) + rows, None,
                 ('gemini-3.8-flash',))
             got = {int(o['n']): ' '.join(
                 str(o['basque']).split())
