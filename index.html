@@ -220,7 +220,7 @@ function lipSpan(w,tag,oset,pale){const has=c=>tag.indexOf(c)>=0,cs=Array.from(w
 function hlw(w,l,p){if(!lipOn())return esc(w);const e=lipEff(w,l,p);return (e&&e.tag)?lipSpan(w,e.tag,'o',e.varies):esc(w);}
 function trSync(l,m,op){const ms=l.eumarks||[];ms.filter(y=>y.source==='auto'&&y.mark===m.mark&&y.srcpos===m.pos).forEach(y=>{if(op==='del'){ms.splice(ms.indexOf(y),1);}else{const t=parseFloat(m.time);if(isFinite(t)){y.time=t;y.pos=trPosFor(l,t,trN(l));y.sure='no';}}});}
 function cuTag(l){if(!l.cu)return '';const c=l.cu,col=(c.src==='you'||c.sure!=='no')?'#2e9e4f':'#d98200';return ' | <b style="color:'+col+'">'+esc(c.tier)+(c.src==='you'?' \u2713':(c.sure==='no'?'~':''))+'</b>';}
-function cardHtml(l,i){return '<div class="t">'+(i+1)+(tk('tkL')?' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s':'')+(tk('tkC')?cuTag(l):'')+hdrMarks(l)+'</div>'+cardBody(l);}
+function cardHtml(l,i){return '<div class="t">'+(i+1)+(tk('tkL')?' | '+esc(l.who||'')+' | '+l.start.toFixed(2)+'–'+l.end.toFixed(2)+' s':'')+(tk('tkC')?cuTag(l):'')+hdrMarks(l)+fastTag(l)+'</div>'+cardBody(l);}
 const ONOFF=/^\((ON|OFF|ON-OFF|OFF-ON|DE)\??\)$/;
 const PAUSE_S={'/':0.5,'//':1,'<':0.7};
 function pmAttr(x,l,n){const d=PAUSE_S[String(x.mark).replace(/[?~]+$/,'')];if(!d||!l)return '';let t=parseFloat(x.time);if(!isFinite(t))t=l.start+Math.min(1,x.pos/Math.max(1,n))*(l.end-l.start);/* the mark time is when speech resumes: light up during the pause before it */
@@ -668,7 +668,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 27-Dec restore 60');
+say('page version: 27-Dec fast 61');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -951,6 +951,12 @@ async function pvPlay(){const l=lines[sel];if(!l||recObj||playA||!v.getAttribute
   }catch(e){pvEnd();say('Preview failed: '+(e&&e.message?e.message:e));}}
 function applyStarts(S){const done=[];snap();(S||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||L.st==='hand'||Math.abs(L.start-o.from)>0.005)return;L.start=+o.to;done.push('line '+o.n+': '+(+o.from).toFixed(2)+' to '+(+o.to).toFixed(2)+' s');});
   if(!done.length)return;persist();build();select(sel>=0?sel:0);say('START TIMES moved to match the speech (check them): '+done.join(', ')+'.');}
+/* lines whose voice had to be sped up a lot: shown on the card until reworded */
+function applyFast(S){lines.forEach(l=>{delete l.fast;});const done=[];
+  (S||[]).forEach(t=>{const m=/^line (\d+) x([\d.]+)$/.exec(t),L=m&&lines[m[1]-1];if(!L)return;L.fast={x:m[2],eu:(L.eu||'').trim()};done.push(m[1]+' (x'+m[2]+')');});
+  persist();build();select(sel>=0?sel:0);
+  if(done.length)say('FAST voice on line(s) '+done.join(', ')+': shorter Basque would help.');}
+function fastTag(l){return l.fast&&l.fast.eu===(l.eu||'').trim()?' | <b style="color:var(--bad)">FAST x'+esc(l.fast.x)+'</b>':'';}
 function applyMarks(r,st){let c=0,s=0,un=0;snap();
   if(st.cu!==false)(r.cu||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L||(L.cu&&L.cu.src==='you'))return;L.cu={tier:o.tier||'?',src:'auto',size:String(o.size===undefined?'':o.size),face:String(o.face),sure:o.sure,flags:o.flags||'',sugg:o.tier||'?'};c++;if(o.sure==='no')un++;});
   if(st.marks!==false)(r.shots||[]).forEach(o=>{const L=lines[(+o.n)-1];if(!L)return;L.marks=L.marks||[];const t=parseFloat(o.time);
@@ -1017,7 +1023,7 @@ async function jobRun(kind){
       const sec=Math.round((Date.now()-t0)/1000);
       if(r&&r.job_id===jid){
         if(r.status==='working'){const k=(r.step||'')+'|'+(r.message||'');if(k!==lastK){lastK=k;say('notebook: '+(r.step||'')+' '+(r.message||'')+' ('+(r.elapsed_s||0)+' s)');}}
-        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;delete shown.dubdata;if(shown.clips)shown.clips='['+shown.clips.length+' line voices for preview]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';if(r.status==='done'||r.status==='stopped'||/^Stopped/.test(r.why||'')){nbDone=true;nbSet('stopped','');}say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.clips)await pvKeep(r.clips);if(r.dub){await dubReady(!!r.dubdata);if(r.dubdata)await dubTake(r.dubdata);}else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
+        else if(r.status!=='waiting'){const shown=Object.assign({},r);if(shown.lines)shown.lines='['+shown.lines.length+' lines]';if(shown.cu)shown.cu='['+shown.cu.length+' lines]';if(shown.faces)delete shown.faces;delete shown.dubdata;if(shown.clips)shown.clips='['+shown.clips.length+' line voices for preview]';if(shown.lip)shown.lip='['+Object.keys(shown.lip).length+' words]';if(shown.translation)shown.translation='['+shown.translation.length+' translated]';if(shown.translation_alt)shown.translation_alt='['+shown.translation_alt.length+' translated]';if(r.status==='done'||r.status==='stopped'||/^Stopped/.test(r.why||'')){nbDone=true;nbSet('stopped','');}say('NOTEBOOK '+(r.status==='done'?'FINISHED':'ANSWERED')+': '+JSON.stringify(shown));if(r.status==='done'){if(r.lines)applyAutoLines(r.lines);if(r.cu||r.shots)applyMarks(r,meta.steps||{});if(r.lip)applyLip(r.lip);if(r.translation)applyTranslation(r.translation,r.translation_alt);if(r.starts)applyStarts(r.starts);if(r.dub&&r.sped_up)applyFast(r.sped_up);if(r.clips)await pvKeep(r.clips);if(r.dub){await dubReady(!!r.dubdata);if(r.dubdata)await dubTake(r.dubdata);}else if(r.voices_missing)dubShort(r);autoSave('notebook job');}else if(kind==='dub')$('mkinfo').textContent='The dub was not made: '+(r.why||r.status);break;}
       }
       if(sec-lastSay>=60){lastSay=sec;say('still waiting ('+sec+' s)'+(nbState==='stopped'?' - the notebook is NOT answering: open Colab and run the listener cell.':'.'));}
       if(sec>3600){say('No answer after 60 minutes: stopped waiting. The job stays in Drive; start the notebook cell and press Fully automatic again (finished steps are skipped).');break;}
