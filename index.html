@@ -195,7 +195,7 @@ function say(t){toast(t);logEl.textContent+=t+'\n';const m=document.getElementBy
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 if(window.claude&&claude.use){claude.use('downloads').then(d=>{downloads=d;say(d?'download capability: available':'download capability: not available here (the CSV text box will be used)');}).catch(()=>{});}
 function snap(){hist.push(JSON.stringify({L:lines,P:lip,Q:euLip}));if(hist.length>60)hist.shift();}
-function persist(){dirty=true;window.editSeq=(window.editSeq||0)+1;if(typeof autoArm==='function')autoArm();try{localStorage.setItem('dub_lines',JSON.stringify({vname,lname,lines}));}catch(e){}stat();}
+function persist(){dirty=true;window.editSeq=(window.editSeq||0)+1;if(typeof autoArm==='function')autoArm();stat();}
 function stat(){const pc=lines.filter(l=>l.cu&&l.cu.sure==='no'&&l.cu.src!=='you').length;$('status').textContent=(meta?meta.name+' ('+meta.mode+') | ':'')+lines.length+' lines'+(dirty?' | changed since loading: not yet downloaded':'')+(lines.some(l=>l.cu)?' | close-ups unsure and unchecked: '+pc:'');}
 let extra=[];
 function renderCu(){const l=lines[sel],ids={W:'cuW',M:'cuM',CU:'cuCU',N:'cuN','?':'cuQ'};
@@ -356,10 +356,12 @@ $('fm').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
       const pos=parseInt(r[ix('word_index')],10),wc=L.text.split(/\s+/).filter(Boolean).length;if(pos>wc)far++;
       L.marks.push({pos:Math.min(pos,wc),mark:r[ix('mark')],sure:ix('sure')>=0?r[ix('sure')]:'yes',source:ix('source')>=0?r[ix('source')]:'auto',time:ix('time')>=0?r[ix('time')]:''});ok++;});
     const nf=fillTimes();if(nf)say('marks inside a line that had no time: '+nf+' got an ESTIMATED time from the word position (orange). Correct them with "set its time to the video time now".');build();select(sel);say('marks loaded: '+ok+' on '+lines.filter(l=>l.marks.length).length+' lines ['+lines.map((l,i)=>l.marks.length?i+1:0).filter(Boolean).join(' ')+']'+(skip.length?' | not shown (no such line number): '+skip.join(', '):'')+(far?' | '+far+' marks sat beyond the last word and were put at the end':'')+'. Tap a card to edit them.');});});
-$('restore').onclick=()=>{try{const d=JSON.parse(localStorage.getItem('dub_lines')||'null');
-  if(!d||!d.lines||!d.lines.length){say('no saved session in this browser');return;}
-  lines=d.lines;lname=d.lname||lname;vname=vname||d.vname||'';hist=[];sel=-1;dirty=true;build();select(0);say('restored '+lines.length+' lines from the last session');}
-  catch(e){say('could not read the saved session');}};
+try{localStorage.removeItem('dub_lines');}catch(e){}
+$('restore').onclick=async()=>{const r=await idbGet('last|project');
+  if(!r){say('There is no last session kept in this browser.');return;}
+  if(jobBusy||recObj){say('Stop the running job or recording first.');return;}
+  if((lines.length||meta)&&dirty&&!(await ask('The open project has changes that are NOT saved. Restoring loses them.','Restore and lose changes')))return;
+  reopening=true;try{await openKept(r);say('Restored the last session: '+r.name);}catch(e){say('The last session could not be restored: '+e);}reopening=false;};
 function show(i){if(i===cur)return;cur=i;cards.forEach((c,j)=>c.classList.toggle('on',j===i));
   if(i>=0){const c=cards[i];rail.scrollTo({left:c.offsetLeft-rail.clientWidth/2+c.clientWidth/2,behavior:'smooth'});}}
 setInterval(()=>{const t=v.currentTime;let idx=-1;
@@ -666,7 +668,7 @@ let busyPrev=false;setInterval(()=>{const b=!!recObj||!!playA;if(busyPrev&&!b){v
 setInterval(()=>{if(!recObj&&$('rpause').textContent!=='Pause')$('rpause').textContent='Pause';},300);
 TABS.forEach(k=>{$('t_'+k).onclick=()=>{showTab(k);if(k==='rec')recFill();};});
 idbOpen();
-say('page version: 27-Dec close 59');
+say('page version: 27-Dec restore 60');
 /* ===== Google Drive (permission drive.file + Picker) ===== */
 const GD='https://www.googleapis.com/drive/v3/',GU='https://www.googleapis.com/upload/drive/v3/';
 let gdTok='',gdExp=0,gdProj=null,gdVideo=null,gdTc=null,gdRes=null,gdRej=null;const gdP={};
@@ -801,7 +803,11 @@ async function closeProject(){
   reopening=true;/* stops the automatic keeping of the last project */
   if(asTimer)clearTimeout(asTimer);
   if(!idb)await idbOpen();
-  if(idb)await new Promise(res=>{const t=idb.transaction('t','readwrite');t.objectStore('t').delete('last|project');t.oncomplete=res;t.onerror=res;});
+  /* keep it for Restore Last Session: without the changes being thrown away */
+  let k=(lines.length||meta)?keptNow(projectJson()):null;
+  if(k&&dirty){const c=await idbGet('clean|project'),id=x=>x?x.id:'';k=(c&&c.name===k.name&&id(c.gdProj)===id(k.gdProj))?c:null;}
+  if(k)await idbPut('last|project',Object.assign({},k,{closed:true}));
+  else if(idb)await new Promise(res=>{const t=idb.transaction('t','readwrite');t.objectStore('t').delete('last|project');t.oncomplete=res;t.onerror=res;});
   dirty=false;location.reload();}const cpF={video:null,srt:null,tr:null},cpRef={srt:null,tr:null};
 const CPSTEPS=[['lines','Lines'],['marks','Marks'],['cu','Close-ups'],['lip','Lip sounds'],['tr','Translation'],['voices','Voices and dubbing']];
 $('cpsteps').innerHTML=CPSTEPS.map(x=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-step="'+x[0]+'" checked> '+x[1]+': automatic</label>').join('');
@@ -1078,11 +1084,15 @@ say('page ready. Pick the video, then the project file (or the lines in the Line
 /* reopen the last project */
 let lastKept='',reopening=true;
 async function projectKeep(){if(reopening||(!lines.length&&!meta))return;const text=projectJson(),sig=text.replace(/"saved":"[^"]*"/,'')+dirty+(gdProj?gdProj.id:'');
-  if(sig===lastKept)return;lastKept=sig;if(!idb)await idbOpen();await idbPut('last|project',{text:text,name:lname||fnameP(),gdProj:gdProj,gdLast:gdLast,dirty:dirty});}
+  if(sig===lastKept)return;lastKept=sig;if(!idb)await idbOpen();const k=keptNow(text);await idbPut('last|project',k);if(!k.dirty)await idbPut('clean|project',k);}
+const keptNow=text=>({text:text,name:lname||fnameP(),gdProj:gdProj,gdLast:gdLast,dirty:dirty});
+async function openKept(r){const before=lines,m=meta;gdFeed($('fprj'),new File([r.text],r.name));
+  for(let i=0;i<100&&lines===before&&meta===m;i++)await new Promise(z=>setTimeout(z,30));
+  if(lines===before&&meta===m)throw new Error('the kept project did not load');
+  gdProj=r.gdProj;gdLast=r.gdLast;dirty=r.dirty;lastKept='';stat();}
 setInterval(projectKeep,1500);
-(async()=>{try{const r=await idbGet('last|project');if(r&&!lines.length&&!meta){
-      gdFeed($('fprj'),new File([r.text],r.name));for(let i=0;i<100&&!meta&&!lines.length;i++)await new Promise(z=>setTimeout(z,30));
-      gdProj=r.gdProj;gdLast=r.gdLast;dirty=r.dirty;stat();say('Your last project was reopened: '+r.name+'. For another one use Project or Drive > Open Project.');}}
+(async()=>{try{const r=await idbGet('last|project');if(r&&!r.closed&&!lines.length&&!meta){
+      await openKept(r);say('Your last project was reopened: '+r.name+'. For another one use Project or Drive > Open Project.');}}
   catch(e){say('The last project could not be reopened: '+e);}reopening=false;})();
 
 /* ===== Task bar (page 29): menus drive the existing buttons; two states: fixed and hidden ===== */
