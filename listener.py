@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N51 big video'
+VERSION = 'N52 shared pace'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1873,6 +1873,81 @@ def shorter(proj, L, i):
     return best if best and len(norm(best)) < len(
         norm(x['eu'])) else ''
 
+# shared pace: close lines of one speaker share their time
+GROUP_MAX = 3  # as tested on clipA (lines 1 to 3)
+
+def syllables(t):
+    import re
+    return max(1, len(re.findall(
+        r'[aeo][iu]|ui|[aeiou]', t.lower())))
+
+def group_at(L, i, secs, keep, total_s):
+    # the longest group from line i that needs sharing
+    for size in range(GROUP_MAX, 1, -1):
+        g = L[i:i + size]
+        if len(g) < size:
+            continue
+        if any(b.get('hand')
+               or b.get('who') != a.get('who')
+               or b['card'] - a['end'] >= JOIN_GAP
+               for a, b in zip(g, g[1:])):
+            continue
+        t0, last = g[0]['start'], g[-1]
+        nxt = (L[i + size].get('slot', L[i + size]['start'])
+               if i + size < len(L) else total_s)
+        if any(t0 < k['start'] < max(last['end'], nxt)
+               for k in keep):
+            continue
+        end = nxt
+        if last['shot'] != 'N':
+            end = min(nxt, last['end'] + PAST)
+        room = end - t0
+        own = secs[i:i + size]
+        if room <= 0 or sum(own) / room > FAST:
+            continue  # too long together: old method
+        need_fast = False
+        for j, x in enumerate(g):
+            after = (g[j + 1]['start'] if j + 1 < size
+                     else nxt)
+            avail = max(after - x['start'],
+                        x['end'] - x['start'], 0.3)
+            need_fast = need_fast or own[j] / avail > FAST
+        if not need_fast:
+            continue  # all fit where they are
+        n = [syllables(x['say']) for x in g]
+        rate = sum(n) / room
+        f = [min(max(s * rate / k, 0.9), 2.0)
+             for s, k in zip(own, n)]
+        over = sum(s / v for s, v in zip(own, f)) / room
+        if over > 1.001:
+            f = [min(v * over, 2.0) for v in f]
+        return f
+    return None
+
+def match_loudness(mix, orig_path, SR):
+    # the dub as loud as the original, peaks limited
+    import numpy as np
+    need('pyloudnorm', 'pyloudnorm')
+    need('soundfile', 'soundfile')
+    import pyloudnorm, soundfile
+    from scipy.ndimage import maximum_filter1d
+    from scipy.ndimage import uniform_filter1d
+    og, rate = soundfile.read(orig_path, dtype='float32')
+    meter = pyloudnorm.Meter(SR)
+    target = pyloudnorm.Meter(rate).integrated_loudness(og)
+    now = meter.integrated_loudness(mix)
+    if not (np.isfinite(target) and np.isfinite(now)):
+        print('loudness not matched: a silent file')
+        return mix
+    mix = mix * 10 ** ((target - now) / 20)
+    w = SR // 100
+    env = maximum_filter1d(np.abs(mix).max(axis=1), w * 2 + 1)
+    red = np.minimum(1.0, 0.89 / np.maximum(env, 1e-9))
+    mix = (mix * uniform_filter1d(red, w * 2 + 1)[:, None])
+    print('loudness: original %.1f | dub was %.1f, now %.1f LUFS'
+          % (target, now, meter.integrated_loudness(mix)))
+    return mix.astype(np.float32)
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -2011,58 +2086,81 @@ def run_voices(job, rp, t_all, translated, made=None):
         clips.append({'n': n, 'eu': eu, 'at': round(at, 3),
                       'wav': base64.b64encode(b.getvalue()).decode()})
 
+    secs = [len(pcm(x['wav'], SR, 1, trim)) / SR for x in L]
+    plan = {}   # line index: speed, inside a group
+    cursor = 0.0
     for i, x in enumerate(L):
         check_stop(rp, job['job_id'])
         a = pcm(x['wav'], SR, 1, trim)
-        nxt = (L[i + 1].get('slot', L[i + 1]['start']) if i + 1 < len(L)
-               else len(mix) / SR)
-        # end before a kept sound that comes after the line
-        nxt = min([nxt] + [k['start'] for k in keep
-                           if k['start'] >= x['end'] - 0.05])
-        room = max(nxt - x['start'],
-                   x['end'] - x['start'], 0.3)
-        avail = room
-        if x['shot'] != 'N':
-            room = min(room, max(x['end'] - x['start'], 0.3) + PAST)
-        f = len(a) / SR / room
-        # only text written by this run: never yours
-        if len(a) / SR / avail > FAST and x['n'] in new:
-            alt = shorter(proj, L, i)
-            if alt:
-                v = voices[x.get('who') or 'P1']
-                say = spoken(alt, opt)
-                wav = wav_name(folder, v, say, x['tone'])
-                if os.path.exists(wav) or not voice_line(
-                        say, v, wav, x['tone']):
-                    clean_wav(wav)
-                    a2 = pcm(wav, SR, 1, trim)
-                    if len(a2) < len(a):
-                        print('line %d shorter version: %s -> %s'
-                              % (x['n'], x['eu'], alt))
-                        x['eu'], x['wav'], a = alt, wav, a2
-                        for t in translated:
-                            if t['n'] == x['n']:
-                                t['basque'] = alt
-                        f = len(a) / SR / room
-        # never faster than FAST just to fit the mouth,
-        # but never into the next line
-        f = min(f, max(FAST, len(a) / SR / avail))
-        if f > 1.01:
-            chain, r = [], f
-            while r > 2:
-                chain.append('atempo=2.0')
-                r /= 2
-            chain.append('atempo=%.3f' % r)
-            try:
-                a = pcm(x['wav'], SR, 1,
-                        trim + ',' + ','.join(chain))
-            except subprocess.CalledProcessError:
-                print('rubberband not available, using atempo')
-                a = pcm(x['wav'], SR, 1,
-                        trim + ',atempo=%.3f' % min(f, 2.0))
-        if f > 1.25:
-            fast.append('line %d x%.2f' % (x['n'], f))
-        p = int(x['start'] * SR)
+        if i not in plan:
+            g = group_at(L, i, secs, keep, len(mix) / SR)
+            if g:
+                for j, v in enumerate(g):
+                    plan[i + j] = (v, j)
+                print('shared pace: lines',
+                      [y['n'] for y in L[i:i + len(g)]])
+        if i in plan:
+            f, j = plan[i]
+            a = pcm(x['wav'], SR, 1, trim + ',atempo=%.3f' % f)
+            at = x['start'] if j == 0 else cursor
+            cursor = at + len(a) / SR
+            if at - x['start'] > 0.005:
+                print('   line %d starts %.2f s late'
+                      % (x['n'], at - x['start']))
+            if f > FAST:
+                fast.append('line %d x%.2f' % (x['n'], f))
+        else:
+            at = x['start']
+        if i not in plan:
+            nxt = (L[i + 1].get('slot', L[i + 1]['start']) if i + 1 < len(L)
+                   else len(mix) / SR)
+            # end before a kept sound that comes after the line
+            nxt = min([nxt] + [k['start'] for k in keep
+                               if k['start'] >= x['end'] - 0.05])
+            room = max(nxt - x['start'],
+                       x['end'] - x['start'], 0.3)
+            avail = room
+            if x['shot'] != 'N':
+                room = min(room, max(x['end'] - x['start'], 0.3) + PAST)
+            f = len(a) / SR / room
+            # only text written by this run: never yours
+            if len(a) / SR / avail > FAST and x['n'] in new:
+                alt = shorter(proj, L, i)
+                if alt:
+                    v = voices[x.get('who') or 'P1']
+                    say = spoken(alt, opt)
+                    wav = wav_name(folder, v, say, x['tone'])
+                    if os.path.exists(wav) or not voice_line(
+                            say, v, wav, x['tone']):
+                        clean_wav(wav)
+                        a2 = pcm(wav, SR, 1, trim)
+                        if len(a2) < len(a):
+                            print('line %d shorter version: %s -> %s'
+                                  % (x['n'], x['eu'], alt))
+                            x['eu'], x['wav'], a = alt, wav, a2
+                            for t in translated:
+                                if t['n'] == x['n']:
+                                    t['basque'] = alt
+                            f = len(a) / SR / room
+            # never faster than FAST just to fit the mouth,
+            # but never into the next line
+            f = min(f, max(FAST, len(a) / SR / avail))
+            if f > 1.01:
+                chain, r = [], f
+                while r > 2:
+                    chain.append('atempo=2.0')
+                    r /= 2
+                chain.append('atempo=%.3f' % r)
+                try:
+                    a = pcm(x['wav'], SR, 1,
+                            trim + ',' + ','.join(chain))
+                except subprocess.CalledProcessError:
+                    print('rubberband not available, using atempo')
+                    a = pcm(x['wav'], SR, 1,
+                            trim + ',atempo=%.3f' % min(f, 2.0))
+            if f > 1.25:
+                fast.append('line %d x%.2f' % (x['n'], f))
+        p = int(at * SR)
         n = max(0, min(len(a), len(mix) - p))
         a = a[:n].copy()
         k = min(n // 2, SR // 100)
@@ -2072,7 +2170,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             a[-k:] *= ramp[::-1]
         mix[p:p + n] += a * 0.9
         if n:
-            clip(x['n'], x['eu'], x['start'], a[:, 0] * 0.9)
+            clip(x['n'], x['eu'], at, a[:, 0] * 0.9)
     for k in keep:
         p = int(k['start'] * SR)
         a = orig[p:int(k['end'] * SR)]
@@ -2086,6 +2184,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             clip(k['n'], '', k['start'], a)
         print('original sound kept: line', k['n'])
     check_stop(rp, job['job_id'])
+    mix = match_loudness(mix, B + 'audio/%s/original.wav' % proj, SR)
     os.makedirs(B + 'output', exist_ok=True)
     out = 'output/%s_dubbed.mp4' % proj
     subprocess.run(
