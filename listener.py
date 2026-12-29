@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N52 shared pace'
+VERSION = 'N54 fillers'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -448,7 +448,7 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v3'] = (
+PROMPTS['translate.natural.v4'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
@@ -479,6 +479,17 @@ PROMPTS['translate.natural.v3'] = (
  'statement is a conclusion, not a question. '
  'Add nothing that is not in the English: no '
  'fillers, tags or exclamations.\n')
+FILLERS = (
+ 'Fillers: 1) When the speaker talks ABOUT a filler '
+ 'word or verbal habit (says that they say it), '
+ 'never leave the English word: use the filler that '
+ 'people really use in casual spoken Basque, also '
+ 'if it is borrowed from Spanish. 2) Words used '
+ 'only as padding (such as just, like, um, you '
+ 'know) carry no meaning: never turn them into an '
+ 'extra phrase, and never add padding of your own. '
+ 'This overrides the rule to keep every detail.\n')
+PROMPTS['translate.natural.v4'] += FILLERS
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -1342,7 +1353,7 @@ def translate_variant(job, rp, t_all, made, variant):
         variant if variant == 'context'
         else 'plain')
     if variant == 'natural':
-        pid = 'translate.natural.v3'
+        pid = 'translate.natural.v4'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -1489,7 +1500,7 @@ def proofread(job, rp, t_all, src, res):
     eng = {x['n']: x for x in src}
 
     def key(r):
-        return 'proof.' + hashlib.sha1((
+        return 'proof2.' + hashlib.sha1((
             eng[r['n']]['text'] + '|' + r['basque']
         ).encode('utf-8')).hexdigest()[:12]
 
@@ -1512,7 +1523,7 @@ def proofread(job, rp, t_all, src, res):
             for r in chunk)
         try:
             ans, _ = gem_json(
-                PROOF + around(src, chunk) + rows, None,
+                PROOF + FILLERS + around(src, chunk) + rows, None,
                 ('gemini-3.8-flash',))
             got = {int(o['n']): ' '.join(
                 str(o['basque']).split())
@@ -1859,7 +1870,8 @@ def shorter(proj, L, i):
                 'Add no fillers or tags. '
                 'Prefer compact ways of saying it, but drop '
                 'nothing. Neighbouring lines, for context '
-                'only: ' + near + '\nThe line: ' + x['text']
+                'only: ' + near + '\n' + FILLERS
+                + 'The line: ' + x['text']
                 + '\nAnswer ONLY with a JSON list of three '
                 'strings.', None)
             cache[k] = [' '.join(str(a).split())
@@ -1901,9 +1913,10 @@ def group_at(L, i, secs, keep, total_s):
         end = nxt
         if last['shot'] != 'N':
             end = min(nxt, last['end'] + PAST)
-        room = end - t0
         own = secs[i:i + size]
-        if room <= 0 or sum(own) / room > FAST:
+        # past the mouth into silence before speeding more
+        room = min(nxt - t0, max(end - t0, sum(own) / FAST))
+        if room <= 0 or sum(own) / room > FAST + 0.001:
             continue  # too long together: old method
         need_fast = False
         for j, x in enumerate(g):
@@ -1915,12 +1928,19 @@ def group_at(L, i, secs, keep, total_s):
         if not need_fast:
             continue  # all fit where they are
         n = [syllables(x['say']) for x in g]
-        rate = sum(n) / room
-        f = [min(max(s * rate / k, 0.9), 2.0)
-             for s, k in zip(own, n)]
-        over = sum(s / v for s, v in zip(own, f)) / room
-        if over > 1.001:
-            f = [min(v * over, 2.0) for v in f]
+        # one pace for all, but no line over FAST
+        def at_pace(r):
+            return [min(max(o * r / k, 0.9), FAST)
+                    for o, k in zip(own, n)]
+        low, high = 0.0, 1000.0
+        for _ in range(60):
+            mid = (low + high) / 2
+            if sum(o / v for o, v in
+                   zip(own, at_pace(mid))) > room:
+                low = mid
+            else:
+                high = mid
+        f = at_pace(high)
         return f
     return None
 
