@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N54 fillers'
+VERSION = 'N55 short words'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -488,6 +488,10 @@ FILLERS = (
  'only as padding (such as just, like, um, you '
  'know) carry no meaning: never turn them into an '
  'extra phrase, and never add padding of your own. '
+ '3) A short English word (such as just, so, really, '
+ 'even) must never become a long phrase: use a Basque '
+ 'form about as short, such as a particle or the verb '
+ 'form itself, or leave it out. Speaking time matters. '
  'This overrides the rule to keep every detail.\n')
 PROMPTS['translate.natural.v4'] += FILLERS
 PROMPT_STATUS = 'candidate: not yet chosen as final'
