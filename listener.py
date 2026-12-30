@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N58 laughs'
+VERSION = 'N59 sound room'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1913,9 +1913,12 @@ def group_at(L, i, secs, keep, total_s):
         t0, last = g[0]['start'], g[-1]
         nxt = (L[i + size].get('slot', L[i + size]['start'])
                if i + size < len(L) else total_s)
-        if any(t0 < k['start'] < max(last['end'], nxt)
+        if any(t0 < k['start'] < last['end'] - 0.05
                for k in keep):
-            continue
+            continue  # a kept sound between the lines
+        # a later sound only ends the group's room sooner
+        nxt = min([nxt] + [k['start'] for k in keep
+                           if k['start'] >= last['end'] - 0.05])
         end = nxt
         if last['shot'] != 'N':
             end = min(nxt, last['end'] + PAST)
