@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N55 short words'
+VERSION = 'N57 Basque fillers'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -448,7 +448,7 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v4'] = (
+PROMPTS['translate.natural.v5'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
@@ -482,9 +482,9 @@ PROMPTS['translate.natural.v4'] = (
 FILLERS = (
  'Fillers: 1) When the speaker talks ABOUT a filler '
  'word or verbal habit (says that they say it), '
- 'never leave the English word: use the filler that '
- 'people really use in casual spoken Basque, also '
- 'if it is borrowed from Spanish. 2) Words used '
+ 'never leave the English word: use a natural Basque '
+ 'filler from casual speech, not a Spanish one. '
+ '2) Words used '
  'only as padding (such as just, like, um, you '
  'know) carry no meaning: never turn them into an '
  'extra phrase, and never add padding of your own. '
@@ -493,7 +493,7 @@ FILLERS = (
  'form about as short, such as a particle or the verb '
  'form itself, or leave it out. Speaking time matters. '
  'This overrides the rule to keep every detail.\n')
-PROMPTS['translate.natural.v4'] += FILLERS
+PROMPTS['translate.natural.v5'] += FILLERS
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -1357,7 +1357,7 @@ def translate_variant(job, rp, t_all, made, variant):
         variant if variant == 'context'
         else 'plain')
     if variant == 'natural':
-        pid = 'translate.natural.v4'
+        pid = 'translate.natural.v5'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -1891,6 +1891,8 @@ def shorter(proj, L, i):
 
 # shared pace: close lines of one speaker share their time
 GROUP_MAX = 3  # as tested on clipA (lines 1 to 3)
+# pause kept between lines, seconds; chosen after clipA5
+GAPS = (0.3, 0.15, 0.05)
 
 def syllables(t):
     import re
@@ -1918,10 +1920,23 @@ def group_at(L, i, secs, keep, total_s):
         if last['shot'] != 'N':
             end = min(nxt, last['end'] + PAST)
         own = secs[i:i + size]
-        # past the mouth into silence before speeding more
-        room = min(nxt - t0, max(end - t0, sum(own) / FAST))
-        if room <= 0 or sum(own) / room > FAST + 0.001:
+
+        def ends(f, gap):
+            # where the group ends: a line never starts
+            # before its own time, and a pause is kept
+            t = t0
+            for j, x in enumerate(g):
+                at = t0 if j == 0 else max(x['start'], t + gap)
+                t = at + own[j] / f[j]
+            return t
+
+        for gap in GAPS:
+            soonest = ends([FAST] * size, gap)
+            if soonest <= nxt - gap:
+                break
+        else:
             continue  # too long together: old method
+        limit = min(nxt - gap, max(end, soonest))
         need_fast = False
         for j, x in enumerate(g):
             after = (g[j + 1]['start'] if j + 1 < size
@@ -1932,6 +1947,7 @@ def group_at(L, i, secs, keep, total_s):
         if not need_fast:
             continue  # all fit where they are
         n = [syllables(x['say']) for x in g]
+
         # one pace for all, but no line over FAST
         def at_pace(r):
             return [min(max(o * r / k, 0.9), FAST)
@@ -1939,13 +1955,12 @@ def group_at(L, i, secs, keep, total_s):
         low, high = 0.0, 1000.0
         for _ in range(60):
             mid = (low + high) / 2
-            if sum(o / v for o, v in
-                   zip(own, at_pace(mid))) > room:
+            if ends(at_pace(mid), gap) > limit:
                 low = mid
             else:
                 high = mid
         f = at_pace(high)
-        return f
+        return f, gap
     return None
 
 def match_loudness(mix, orig_path, SR):
@@ -2119,14 +2134,17 @@ def run_voices(job, rp, t_all, translated, made=None):
         if i not in plan:
             g = group_at(L, i, secs, keep, len(mix) / SR)
             if g:
-                for j, v in enumerate(g):
-                    plan[i + j] = (v, j)
+                speeds, gap = g
+                for j, v in enumerate(speeds):
+                    plan[i + j] = (v, j, gap)
                 print('shared pace: lines',
-                      [y['n'] for y in L[i:i + len(g)]])
+                      [y['n'] for y in L[i:i + len(speeds)]],
+                      '| pause kept %.2f s' % gap)
         if i in plan:
-            f, j = plan[i]
+            f, j, gap = plan[i]
             a = pcm(x['wav'], SR, 1, trim + ',atempo=%.3f' % f)
-            at = x['start'] if j == 0 else cursor
+            at = (x['start'] if j == 0
+                  else max(x['start'], cursor + gap))
             cursor = at + len(a) / SR
             if at - x['start'] > 0.005:
                 print('   line %d starts %.2f s late'
