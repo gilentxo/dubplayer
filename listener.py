@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N59 sound room'
+VERSION = 'N60 quiet sounds'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -2042,7 +2042,19 @@ def quietest(voice, SR, a, b):
         t += 0.05
     return at
 
+QUIET_DB = 10  # chosen after clipA's gasp and laugh
+
+def levels(x, SR):
+    # loudness of every 50 ms piece, in dB
+    import numpy as np
+    w = SR // 20
+    n = len(x) // w
+    p = x[:n * w].reshape(n, w).astype(float)
+    return 10 * np.log10((p * p).mean(axis=1) + 1e-12)
+
 def place_sounds(found, L, keep, voice, SR):
+    import numpy as np
+    speech = np.percentile(levels(voice, SR), 90)
     # which sounds to keep, and lines that must wait
     out = []
     for k in found:
@@ -2054,6 +2066,10 @@ def place_sounds(found, L, keep, voice, SR):
         name = '%s %.2f-%.2f' % (k['kind'], a, b)
         if any(a < q['end'] and b > q['start'] for q in keep):
             continue   # already kept by a sound line
+        lv = levels(voice[int(a * SR):int(b * SR)], SR)
+        if not len(lv) or lv.max() < speech - QUIET_DB:
+            print('sound too quiet to hear, NOT kept:', name)
+            continue
         hit = [x for x in L
                if a < x['end'] - 0.2 and b > x['start']]
         late = [x for x in hit
