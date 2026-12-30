@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N57 Basque fillers'
+VERSION = 'N58 laughs'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1987,6 +1987,86 @@ def match_loudness(mix, orig_path, SR):
           % (target, now, meter.integrated_loudness(mix)))
     return mix.astype(np.float32)
 
+SOUNDS_PROMPT = (
+    'Listen to this video. List every sound that the '
+    'people make WITHOUT words and that a dubbed '
+    'version should keep: laughs, sighs, gasps, '
+    'coughs, sneezes, cries, screams. Do NOT list '
+    'words, hesitation fillers, breaths, music or '
+    'noises of things. Give times in SECONDS from the '
+    'start with two decimals. Answer ONLY with a JSON '
+    'list of objects with the keys start, end and '
+    'kind; an empty list if there are none.')
+
+def find_sounds(job, rp, t_all):
+    # laughs and other sounds without words
+    proj = job['project']
+    vp = B + 'clips/' + job['video']['name']
+    cf = P + proj + '_sounds.json'
+    sig = os.path.getsize(vp)
+    d = read_json(cf)
+    if d and d.get('sig') == sig:
+        return d['sounds']
+    msg = 'listening for laughs and other sounds'
+    print('sounds |', msg)
+    write_json(rp, {
+        'status': 'working', 'job_id': job['job_id'],
+        'run': RUN_ID, 'step': 'sounds', 'message': msg,
+        'elapsed_s': round(time.time() - t_all)})
+    try:
+        ans, _ = gem_json(SOUNDS_PROMPT, vp)
+        out = [{'start': float(o['start']),
+                'end': float(o['end']),
+                'kind': str(o.get('kind', ''))[:30]}
+               for o in ans]
+    except Exception as e:
+        print('sounds not checked:', str(e)[:200])
+        return []
+    write_json(cf, {'sig': sig, 'sounds': out})
+    return out
+
+def quietest(voice, SR, a, b):
+    # the quietest moment between two times
+    import numpy as np
+    w = SR // 20
+    best, at = None, max(0.0, a)
+    t = max(0.0, a)
+    while t <= b and int(t * SR) + w <= len(voice):
+        p = voice[int(t * SR):int(t * SR) + w]
+        v = float(np.mean(p * p))
+        if best is None or v < best:
+            best, at = v, t + 0.025
+        t += 0.05
+    return at
+
+def place_sounds(found, L, keep, voice, SR):
+    # which sounds to keep, and lines that must wait
+    out = []
+    for k in found:
+        a, b = k['start'], k['end']
+        if not 0 <= a < b <= a + 10:
+            continue
+        a = quietest(voice, SR, a - 0.4, a)
+        b = quietest(voice, SR, b, b + 0.5)
+        name = '%s %.2f-%.2f' % (k['kind'], a, b)
+        if any(a < q['end'] and b > q['start'] for q in keep):
+            continue   # already kept by a sound line
+        hit = [x for x in L
+               if a < x['end'] - 0.2 and b > x['start']]
+        late = [x for x in hit
+                if a >= x['start'] + (x['end'] - x['start']) / 3]
+        if late or any(x.get('hand') or b > x['end'] - 0.3
+                       for x in hit):
+            print('sound inside a line, NOT kept:', name)
+            continue
+        for x in hit:
+            print('line %d waits for the %s: starts %.2f'
+                  % (x['n'], k['kind'], b))
+            x['start'] = b
+        out.append({'start': a, 'end': b})
+        print('original sound kept:', name)
+    return out
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -2108,6 +2188,8 @@ def run_voices(job, rp, t_all, translated, made=None):
             x['start'] = t + 0.12
     print('start moved later:', moved or 'none')
     keep = job.get('keep') or []
+    sounds = place_sounds(find_sounds(job, rp, t_all),
+                          L, keep, orig, SR)
     fast = []
     clips = []   # each line's finished voice, for the page preview
 
@@ -2132,7 +2214,8 @@ def run_voices(job, rp, t_all, translated, made=None):
         check_stop(rp, job['job_id'])
         a = pcm(x['wav'], SR, 1, trim)
         if i not in plan:
-            g = group_at(L, i, secs, keep, len(mix) / SR)
+            g = group_at(L, i, secs, keep + sounds,
+                         len(mix) / SR)
             if g:
                 speeds, gap = g
                 for j, v in enumerate(speeds):
@@ -2158,7 +2241,9 @@ def run_voices(job, rp, t_all, translated, made=None):
                    else len(mix) / SR)
             # end before a kept sound that comes after the line
             nxt = min([nxt] + [k['start'] for k in keep
-                               if k['start'] >= x['end'] - 0.05])
+                               if k['start'] >= x['end'] - 0.05]
+                      + [k['start'] for k in sounds
+                         if k['start'] >= x['start'] + 0.3])
             room = max(nxt - x['start'],
                        x['end'] - x['start'], 0.3)
             avail = room
@@ -2213,6 +2298,15 @@ def run_voices(job, rp, t_all, translated, made=None):
         mix[p:p + n] += a * 0.9
         if n:
             clip(x['n'], x['eu'], at, a[:, 0] * 0.9)
+    for k in sounds:
+        p = int(k['start'] * SR)
+        a = orig[p:int(k['end'] * SR)]
+        a = a[:max(0, len(mix) - p)].copy()
+        f = min(len(a) // 2, int(SR * 0.03))
+        if f:
+            a[:f] *= np.linspace(0, 1, f)
+            a[-f:] *= np.linspace(1, 0, f)
+        mix[p:p + len(a)] += a[:, None]
     for k in keep:
         p = int(k['start'] * SR)
         a = orig[p:int(k['end'] * SR)]
