@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N60 quiet sounds'
+VERSION = 'N61 keep pauses'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1899,6 +1899,37 @@ def syllables(t):
     return max(1, len(re.findall(
         r'[aeo][iu]|ui|[aeiou]', t.lower())))
 
+PAUSE_S = 1.0  # as the pause mark: 1 s or more
+TAIL = 0.2  # how far a voice may run into such a pause
+HARD = 2.0  # most speed-up, only to keep a pause
+
+def pause_end(L, i):
+    # the latest end of line i, if a real pause follows
+    x = L[i]
+    if (i + 1 < len(L) and x.get('shot') != 'N'
+            and L[i + 1]['start'] - x['end'] >= PAUSE_S):
+        return x['end'] + TAIL
+    return None
+
+def shorten_for_pauses(proj, L, secs, new, voice_of):
+    # machine text only: shorter wording before speeding up
+    for j in range(len(L)):
+        stop = pause_end(L, j)
+        if stop is None:
+            continue
+        i = j
+        while (i > 0 and j - i + 1 < GROUP_MAX
+               and not L[i].get('hand')
+               and L[i - 1].get('who') == L[i].get('who')
+               and L[i]['card'] - L[i - 1]['end'] < JOIN_GAP):
+            i -= 1
+        room = stop - L[i]['start'] - GAPS[-1] * (j - i)
+        if sum(secs[i:j + 1]) <= room * FAST:
+            continue
+        for k in range(i, j + 1):
+            if L[k]['n'] in new:
+                secs[k] = voice_of(k, secs[k])
+
 def group_at(L, i, secs, keep, total_s):
     # the longest group from line i that needs sharing
     for size in range(GROUP_MAX, 1, -1):
@@ -1919,6 +1950,9 @@ def group_at(L, i, secs, keep, total_s):
         # a later sound only ends the group's room sooner
         nxt = min([nxt] + [k['start'] for k in keep
                            if k['start'] >= last['end'] - 0.05])
+        stop = pause_end(L, i + size - 1)
+        if stop is not None:
+            nxt = min(nxt, stop)
         end = nxt
         if last['shot'] != 'N':
             end = min(nxt, last['end'] + PAST)
@@ -1933,13 +1967,26 @@ def group_at(L, i, secs, keep, total_s):
                 t = at + own[j] / f[j]
             return t
 
+        cap = FAST
         for gap in GAPS:
             soonest = ends([FAST] * size, gap)
-            if soonest <= nxt - gap:
+            if soonest <= nxt - (gap if stop is None else 0):
                 break
         else:
-            continue  # too long together: old method
-        limit = min(nxt - gap, max(end, soonest))
+            if stop is None or ends([HARD] * size, gap) > nxt:
+                continue  # too long together: old method
+            low, cap = FAST, HARD
+            for _ in range(40):
+                mid = (low + cap) / 2
+                if ends([mid] * size, gap) > nxt:
+                    low = mid
+                else:
+                    cap = mid
+            soonest = ends([cap] * size, gap)
+        if stop is None:
+            limit = min(nxt - gap, max(end, soonest))
+        else:
+            limit = nxt  # the pause is kept
         need_fast = False
         for j, x in enumerate(g):
             after = (g[j + 1]['start'] if j + 1 < size
@@ -1953,7 +2000,7 @@ def group_at(L, i, secs, keep, total_s):
 
         # one pace for all, but no line over FAST
         def at_pace(r):
-            return [min(max(o * r / k, 0.9), FAST)
+            return [min(max(o * r / k, 0.9), cap)
                     for o, k in zip(own, n)]
         low, high = 0.0, 1000.0
         for _ in range(60):
@@ -2228,6 +2275,31 @@ def run_voices(job, rp, t_all, translated, made=None):
 
     secs = [len(pcm(x['wav'], SR, 1, trim)) / SR for x in L]
     plan = {}   # line index: speed, inside a group
+
+    def shorten_line(k, old):
+        x = L[k]
+        alt = shorter(proj, L, k)
+        if not alt:
+            return old
+        v = voices[x.get('who') or 'P1']
+        say = spoken(alt, opt)
+        wav = wav_name(folder, v, say, x['tone'])
+        if not os.path.exists(wav) and voice_line(
+                say, v, wav, x['tone']):
+            return old
+        clean_wav(wav)
+        sec = len(pcm(wav, SR, 1, trim)) / SR
+        if sec >= old:
+            return old
+        print('line %d shorter, to keep a pause: %s -> %s'
+              % (x['n'], x['eu'], alt))
+        x['eu'], x['wav'] = alt, wav
+        for t in translated:
+            if t['n'] == x['n']:
+                t['basque'] = alt
+        return sec
+
+    shorten_for_pauses(proj, L, secs, new, shorten_line)
     cursor = 0.0
     for i, x in enumerate(L):
         check_stop(rp, job['job_id'])
@@ -2263,6 +2335,9 @@ def run_voices(job, rp, t_all, translated, made=None):
                                if k['start'] >= x['end'] - 0.05]
                       + [k['start'] for k in sounds
                          if k['start'] >= x['start'] + 0.3])
+            stop = pause_end(L, i)
+            if stop is not None:
+                nxt = min(nxt, stop)
             room = max(nxt - x['start'],
                        x['end'] - x['start'], 0.3)
             avail = room
