@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N61 keep pauses'
+VERSION = 'N63 brief if needed'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1860,7 +1860,7 @@ def shorter(proj, L, i):
     x = L[i]
     cf = P + proj + '_translation.json'
     cache = read_json(cf) or {}
-    k = 'short.' + hashlib.sha1((
+    k = 'short2.' + hashlib.sha1((
         x['text'] + '|' + x['eu']).encode()).hexdigest()[:12]
     if k not in cache:
         near = ' / '.join(
@@ -1869,11 +1869,14 @@ def shorter(proj, L, i):
             ans, _ = gem_json(
                 'Write three different translations into '
                 'natural, correct spoken Basque of ONE film '
-                'line, for dubbing. Each must keep the WHOLE '
-                'meaning in complete, idiomatic Basque. '
-                'Add no fillers or tags. '
-                'Prefer compact ways of saying it, but drop '
-                'nothing. Neighbouring lines, for context '
+                'line, for dubbing. The line is too long for '
+                'its time, so each must be SHORT: keep the '
+                'point of the line, not every word, use the '
+                'everyday expression instead of a '
+                'word-for-word version, and leave out words '
+                'that add nothing. Complete, natural '
+                'sentences; add no fillers or tags. '
+                'Neighbouring lines, for context '
                 'only: ' + near + '\n' + FILLERS
                 + 'The line: ' + x['text']
                 + '\nAnswer ONLY with a JSON list of three '
