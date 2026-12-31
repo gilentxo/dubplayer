@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N64 no erdarakadak'
+VERSION = 'N65 meaning'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -448,7 +448,7 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v7'] = (
+PROMPTS['translate.natural.v8'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
@@ -501,7 +501,15 @@ NO_ERDARA = (
  'one, replace it. Names of people, places and '
  'brands stay as they are.\n')
 FILLERS += NO_ERDARA
-PROMPTS['translate.natural.v7'] += FILLERS
+MEANING = (
+ 'Translate what the speaker means in this '
+ 'context, not the English image: when the English '
+ 'uses a figure of speech, idiom or set phrase that '
+ 'would not be natural in Basque, say the meaning '
+ 'as a Basque speaker would in everyday talk. Do '
+ 'not add ideas that are not there.\n')
+FILLERS += MEANING
+PROMPTS['translate.natural.v8'] += FILLERS
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -1365,7 +1373,7 @@ def translate_variant(job, rp, t_all, made, variant):
         variant if variant == 'context'
         else 'plain')
     if variant == 'natural':
-        pid = 'translate.natural.v7'
+        pid = 'translate.natural.v8'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -1512,7 +1520,7 @@ def proofread(job, rp, t_all, src, res):
     eng = {x['n']: x for x in src}
 
     def key(r):
-        return 'proof4.' + hashlib.sha1((
+        return 'proof5.' + hashlib.sha1((
             eng[r['n']]['text'] + '|' + r['basque']
         ).encode('utf-8')).hexdigest()[:12]
 
@@ -1868,7 +1876,7 @@ def shorter(proj, L, i):
     x = L[i]
     cf = P + proj + '_translation.json'
     cache = read_json(cf) or {}
-    k = 'short3.' + hashlib.sha1((
+    k = 'short4.' + hashlib.sha1((
         x['text'] + '|' + x['eu']).encode()).hexdigest()[:12]
     if k not in cache:
         near = ' / '.join(
