@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N65 meaning'
+VERSION = 'N66 general fixes'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -448,7 +448,7 @@ PROMPTS = {
   'Answer ONLY with a JSON list of objects '
   'with the keys n and basque.\n'),
 }
-PROMPTS['translate.natural.v8'] = (
+PROMPTS['translate.natural.v9'] = (
  'Translate these English film dialogue '
  'sentences into natural spoken Basque for '
  'dubbing. {VIDEO}The sentences are consecutive '
@@ -509,7 +509,17 @@ MEANING = (
  'as a Basque speaker would in everyday talk. Do '
  'not add ideas that are not there.\n')
 FILLERS += MEANING
-PROMPTS['translate.natural.v8'] += FILLERS
+FILLERS += (
+ 'A word the speaker talks ABOUT stays in quotes '
+ 'and at about the same point of the sentence as '
+ 'in the English (early, middle or end): do not '
+ 'move it to the front.\n')
+CHECK_ONLY = (
+ 'Change a line ONLY to fix a real error of '
+ 'spelling, grammar or meaning. Do not reword, '
+ 'reorder or make more formal a line that a '
+ 'speaker could say as it is.\n')
+PROMPTS['translate.natural.v9'] += FILLERS
 PROMPT_STATUS = 'candidate: not yet chosen as final'
 
 API = ('https://generativelanguage.'
@@ -1373,7 +1383,7 @@ def translate_variant(job, rp, t_all, made, variant):
         variant if variant == 'context'
         else 'plain')
     if variant == 'natural':
-        pid = 'translate.natural.v8'
+        pid = 'translate.natural.v9'
     ctxfmt = variant in ('context', 'natural')
     ctx = job.get('ctx') or []
     page_ctx = bool(ctx)
@@ -1503,7 +1513,7 @@ PROOF = (
     'the English. Columns: n | speaker | English '
     '| Basque. Fix spelling, grammar, verb '
     'person and tense, wrong meaning, repeated '
-    'or missing words and unnatural phrasing. '
+    'or missing words. '
     'Use the neighbouring lines as context. '
     'Every line must keep ALL the English '
     'meaning; never shorten it. If a line is '
@@ -1520,7 +1530,7 @@ def proofread(job, rp, t_all, src, res):
     eng = {x['n']: x for x in src}
 
     def key(r):
-        return 'proof5.' + hashlib.sha1((
+        return 'proof6.' + hashlib.sha1((
             eng[r['n']]['text'] + '|' + r['basque']
         ).encode('utf-8')).hexdigest()[:12]
 
@@ -1543,7 +1553,7 @@ def proofread(job, rp, t_all, src, res):
             for r in chunk)
         try:
             ans, _ = gem_json(
-                PROOF + FILLERS + around(src, chunk) + rows, None,
+                PROOF + CHECK_ONLY + FILLERS + around(src, chunk) + rows, None,
                 ('gemini-3.8-flash',))
             got = {int(o['n']): ' '.join(
                 str(o['basque']).split())
@@ -1794,7 +1804,9 @@ def cut_before(path, t):
 def checked(path, say):
     # listen back: drop sounds before the first word,
     # and score how much of the text is heard
+    import re
     clean_wav(path)
+    say = ' '.join(re.sub(r'<[^>]*>', ' ', say).split())
     hw = heard_words(path)
     if is_short(say):
         for i, (w, t) in enumerate(hw):
@@ -1859,6 +1871,13 @@ def spoken(text, opt):
             text = re.sub(
                 r'(?<!\w)' + re.escape(a) + r'(?!\w)',
                 lambda m: b, text, flags=re.I)
+    text = re.sub(
+        r'["\u201c\u00ab]([^"\u201c\u201d\u00ab\u00bb]{1,20})'
+        r'["\u201d\u00bb]',
+        r' <short pause> \1 <short pause> ', text)
+    text = ' '.join(text.split())
+    text = re.sub(r'^<short pause> | <short pause>(?=$|[.,;!?]+$)',
+                  '', text)
     if opt.get('jy', True):
         parts = re.split(r'(/[^/]+/)', text)
         text = ''.join(
@@ -2152,6 +2171,45 @@ def place_sounds(found, L, keep, voice, SR):
         print('original sound kept:', name)
     return out
 
+INNER_S = 0.5  # pause inside a line; chosen after clipA
+
+def split_at_pauses(proj, L):
+    # voice a line in two parts when the speaker stops in it
+    import re
+    wf = B + 'scripts/' + proj + '_words.csv'
+    if not os.path.exists(wf):
+        return L
+    with open(wf, encoding='utf-8-sig') as f:
+        W = sorted((float(r['start']), float(r['end']))
+                   for r in csv.DictReader(f) if norm(r['word']))
+    out = []
+    for x in L:
+        ws = [w for w in W if w[0] >= x['start'] - 0.1
+              and w[1] <= x['end'] + 0.1]
+        gaps = [(ws[j][0] - ws[j - 1][1], j)
+                for j in range(3, len(ws) - 2)]
+        g, j = max(gaps, default=(0, 0))
+        eu = x['eu']
+        cuts = []
+        if g >= INNER_S:
+            for m in re.finditer(r'[,.;:?!]+\s+', eu):
+                a, b = eu[:m.end()].strip(), eu[m.end():].strip()
+                off = abs(m.end() / len(eu) - j / len(ws))
+                if len(a.split()) > 1 and len(b.split()) > 1 \
+                        and off <= 0.2:
+                    cuts.append((off, a, b))
+        if not cuts:
+            out.append(x)
+            continue
+        _, a, b = min(cuts)
+        print('line %d has a %.2f s pause: voiced in two parts'
+              % (x['n'], g))
+        out.append(dict(x, eu=a, full=eu, part=1,
+                        end=ws[j - 1][1]))
+        out.append(dict(x, eu=b, full=eu, part=2,
+                        start=ws[j][0], hand=True))
+    return out
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -2165,6 +2223,7 @@ def run_voices(job, rp, t_all, translated, made=None):
         if eu and spoken(eu, {'jy': False}):
             L.append(dict(x, eu=eu))
     L.sort(key=lambda x: x['start'])
+    L = split_at_pauses(proj, L)
     folder = B + 'audio/%s/tts/' % proj
     os.makedirs(folder, exist_ok=True)
     pool = {'M': ['Charon', 'Puck', 'Orus', 'Fenrir'],
@@ -2278,25 +2337,40 @@ def run_voices(job, rp, t_all, translated, made=None):
     fast = []
     clips = []   # each line's finished voice, for the page preview
 
+    heard = {}   # line: its voice pieces, for the page preview
+
     def clip(n, eu, at, a):
+        heard.setdefault(n, [eu, []])[1].append((at, a))
+
+    def make_clips():
         import base64, io, wave
-        data = np.interp(
-            np.arange(0, len(a), 2), np.arange(len(a)), a)
-        b = io.BytesIO()
-        with wave.open(b, 'wb') as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(SR // 2)
-            w.writeframes((np.clip(data, -1, 1) * 32767)
-                          .astype('<i2').tobytes())
-        clips.append({'n': n, 'eu': eu, 'at': round(at, 3),
-                      'wav': base64.b64encode(b.getvalue()).decode()})
+        for n, (eu, bits) in heard.items():
+            at = min(t for t, _ in bits)
+            size = max(int((t - at) * SR) + len(v) for t, v in bits)
+            a = np.zeros(size, dtype=np.float32)
+            for t, v in bits:
+                p = int((t - at) * SR)
+                a[p:p + len(v)] += v
+            data = np.interp(
+                np.arange(0, len(a), 2), np.arange(len(a)), a)
+            b = io.BytesIO()
+            with wave.open(b, 'wb') as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SR // 2)
+                w.writeframes((np.clip(data, -1, 1) * 32767)
+                              .astype('<i2').tobytes())
+            clips.append({
+                'n': n, 'eu': eu, 'at': round(at, 3),
+                'wav': base64.b64encode(b.getvalue()).decode()})
 
     secs = [len(pcm(x['wav'], SR, 1, trim)) / SR for x in L]
     plan = {}   # line index: speed, inside a group
 
     def shorten_line(k, old):
         x = L[k]
+        if x.get('part'):
+            return old
         alt = shorter(proj, L, k)
         if not alt:
             return old
@@ -2364,7 +2438,8 @@ def run_voices(job, rp, t_all, translated, made=None):
                 room = min(room, max(x['end'] - x['start'], 0.3) + PAST)
             f = len(a) / SR / room
             # only text written by this run: never yours
-            if len(a) / SR / avail > FAST and x['n'] in new:
+            if len(a) / SR / avail > FAST and x['n'] in new \
+                    and not x.get('part'):
                 alt = shorter(proj, L, i)
                 if alt:
                     v = voices[x.get('who') or 'P1']
@@ -2400,6 +2475,8 @@ def run_voices(job, rp, t_all, translated, made=None):
                             trim + ',atempo=%.3f' % min(f, 2.0))
             if f > 1.25:
                 fast.append('line %d x%.2f' % (x['n'], f))
+        print('line %d at %.2f, speed x%.2f' % (
+            x['n'], at, f if i in plan else max(f, 1.0)))
         p = int(at * SR)
         n = max(0, min(len(a), len(mix) - p))
         a = a[:n].copy()
@@ -2410,7 +2487,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             a[-k:] *= ramp[::-1]
         mix[p:p + n] += a * 0.9
         if n:
-            clip(x['n'], x['eu'], at, a[:, 0] * 0.9)
+            clip(x['n'], x.get('full', x['eu']), at, a[:, 0] * 0.9)
     for k in sounds:
         p = int(k['start'] * SR)
         a = orig[p:int(k['end'] * SR)]
@@ -2447,11 +2524,13 @@ def run_voices(job, rp, t_all, translated, made=None):
         ['ffmpeg', '-v', 'error', '-y', '-i', B + out, '-vn',
          '-c:a', 'copy', B + 'output/%s_dub.m4a' % proj],
         check=True)
+    make_clips()
     print('DUBBED VIDEO:', out)
     print('sped up a lot:', fast or 'none')
     starts = [{'n': x['n'], 'from': x['card'],
                'to': round(x['start'], 3)} for x in L
-              if abs(x['start'] - x['card']) > 0.005]
+              if abs(x['start'] - x['card']) > 0.005
+              and x.get('part') != 2]
     res = {'dub': out, 'sped_up': fast, 'starts': starts,
            'clips': clips}
     # a copy of the dub goes back to the page, so it loads by itself
