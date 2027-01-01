@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N67 everyday words'
+VERSION = 'N68 hesitations'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1944,7 +1944,8 @@ def syllables(t):
 
 PAUSE_S = 1.0  # as the pause mark: 1 s or more
 TAIL = 0.2  # how far a voice may run into such a pause
-HARD = 2.0  # most speed-up, only to keep a pause
+HARD = 2.0  # most speed-up in a group
+GAIN = 0.2  # sharing above FAST must save this much
 
 def pause_end(L, i):
     # the latest end of line i, if a real pause follows
@@ -2016,12 +2017,21 @@ def group_at(L, i, secs, keep, total_s):
             if soonest <= nxt - (gap if stop is None else 0):
                 break
         else:
-            if stop is None or ends([HARD] * size, gap) > nxt:
+            # the fastest any of them would go on its own
+            worst = max(
+                own[j] / max((g[j + 1]['start'] if j + 1 < size
+                              else nxt) - x['start'],
+                             x['end'] - x['start'], 0.3)
+                for j, x in enumerate(g))
+            top = HARD if stop is not None else min(
+                HARD, worst - GAIN)
+            edge = nxt if stop is not None else nxt - gap
+            if top <= FAST or ends([top] * size, gap) > edge:
                 continue  # too long together: old method
-            low, cap = FAST, HARD
+            low, cap = FAST, top
             for _ in range(40):
                 mid = (low + cap) / 2
-                if ends([mid] * size, gap) > nxt:
+                if ends([mid] * size, gap) > edge:
                     low = mid
                 else:
                     cap = mid
@@ -2215,6 +2225,64 @@ def split_at_pauses(proj, L):
                         start=ws[j][0], hand=True))
     return out
 
+# a line that opens haltingly; limits chosen after clipA
+HES_QUIET = 12  # dB under the speech level = silence
+HES_GAP = 0.15  # shortest pause that counts
+
+def split_hesitation(proj, L, sounds):
+    # "and... I... want to": one word on each short burst,
+    # the rest when the speaker starts to flow
+    import numpy as np
+    raw = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-i',
+         B + 'audio/%s/voice.wav' % proj, '-ac', '1',
+         '-ar', '16000', '-f', 'f32le', '-'],
+        capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.float32)
+    h = 320  # 20 ms
+    p = a[:len(a) // h * h].reshape(-1, h).astype(float)
+    lv = 10 * np.log10((p * p).mean(axis=1) + 1e-12)
+    loud = lv > np.percentile(lv, 90) - HES_QUIET
+    out = []
+    for x in L:
+        words = x['eu'].split()
+        s0, e0 = x['start'], x['end']
+        if x.get('part') or x.get('hand') or len(words) < 4 \
+                or any(k['start'] < s0 + 2 and k['end'] > s0 - 0.3
+                       for k in sounds):
+            out.append(x)
+            continue
+        runs = []
+        for i in range(max(0, int((s0 - 0.1) * 50)),
+                       min(len(loud), int(e0 * 50))):
+            if not loud[i]:
+                continue
+            t = i / 50
+            if runs and t - runs[-1][1] < HES_GAP:
+                runs[-1][1] = t + 0.02
+            else:
+                runs.append([t, t + 0.02])
+        runs = [r for r in runs if r[1] - r[0] >= 0.1]
+        k = next((i for i, r in enumerate(runs)
+                  if r[1] - r[0] >= 1.0), 0)
+        if not (1 <= k <= 2
+                and all(r[1] - r[0] <= 0.8 for r in runs[:k])
+                and runs[0][0] <= s0 + 1.0
+                and runs[k][0] - runs[0][0] >= 1.0):
+            out.append(x)
+            continue
+        print('line %d opens haltingly: flows from %.2f'
+              % (x['n'], runs[k][0]))
+        for i in range(k):
+            out.append(dict(
+                x, eu=words[i].rstrip('.,;:!?') + '...',
+                full=x['eu'], part=i + 1, hand=True,
+                start=runs[i][0], end=runs[i][1]))
+        out.append(dict(
+            x, eu=' '.join(words[k:]), full=x['eu'],
+            part=k + 1, hand=True, start=runs[k][0]))
+    return out
+
 def run_voices(job, rp, t_all, translated, made=None):
     import hashlib, subprocess
     import numpy as np
@@ -2229,6 +2297,7 @@ def run_voices(job, rp, t_all, translated, made=None):
             L.append(dict(x, eu=eu))
     L.sort(key=lambda x: x['start'])
     L = split_at_pauses(proj, L)
+    L = split_hesitation(proj, L, find_sounds(job, rp, t_all))
     folder = B + 'audio/%s/tts/' % proj
     os.makedirs(folder, exist_ok=True)
     pool = {'M': ['Charon', 'Puck', 'Orus', 'Fenrir'],
@@ -2535,7 +2604,7 @@ def run_voices(job, rp, t_all, translated, made=None):
     starts = [{'n': x['n'], 'from': x['card'],
                'to': round(x['start'], 3)} for x in L
               if abs(x['start'] - x['card']) > 0.005
-              and x.get('part') != 2]
+              and x.get('part', 1) == 1]
     res = {'dub': out, 'sped_up': fast, 'starts': starts,
            'clips': clips}
     # a copy of the dub goes back to the page, so it loads by itself
