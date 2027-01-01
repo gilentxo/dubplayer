@@ -1,7 +1,7 @@
 # listener.py (version in VERSION below): jobs from the page, heartbeat, prepare.
 # Started by the launcher cell in Colab. Same code for every project.
 B = globals().get('B', '/content/drive/MyDrive/basque-dubbing/')
-VERSION = 'N68 hesitations'
+VERSION = 'N69 less rushed'
 POLL = 5
 MAX_MIN = globals().get('MAX_MIN', 120)
 IDLE_MIN = globals().get('IDLE_MIN', 15)
@@ -1876,13 +1876,6 @@ def spoken(text, opt):
             text = re.sub(
                 r'(?<!\w)' + re.escape(a) + r'(?!\w)',
                 lambda m: b, text, flags=re.I)
-    text = re.sub(
-        r'["\u201c\u00ab]([^"\u201c\u201d\u00ab\u00bb]{1,20})'
-        r'["\u201d\u00bb]',
-        r' <short pause> \1 <short pause> ', text)
-    text = ' '.join(text.split())
-    text = re.sub(r'^<short pause> | <short pause>(?=$|[.,;!?]+$)',
-                  '', text)
     if opt.get('jy', True):
         parts = re.split(r'(/[^/]+/)', text)
         text = ''.join(
@@ -1933,7 +1926,7 @@ def shorter(proj, L, i):
         norm(x['eu'])) else ''
 
 # shared pace: close lines of one speaker share their time
-GROUP_MAX = 3  # as tested on clipA (lines 1 to 3)
+GROUP_MAX = 4  # lines that may share their pace
 # pause kept between lines, seconds; chosen after clipA5
 GAPS = (0.3, 0.15, 0.05)
 
@@ -1975,12 +1968,14 @@ def shorten_for_pauses(proj, L, secs, new, voice_of):
                 secs[k] = voice_of(k, secs[k])
 
 def group_at(L, i, secs, keep, total_s):
-    # the longest group from line i that needs sharing
-    for size in range(GROUP_MAX, 1, -1):
+    # the group from line i that needs the least speed:
+    # three lines, then two; four only if clearly calmer
+    best = None
+    for size in (3, 2, 4):
         g = L[i:i + size]
         if len(g) < size:
             continue
-        if any(b.get('hand')
+        if any((b.get('hand') and b.get('part') != 1)
                or b.get('who') != a.get('who')
                or b['card'] - a['end'] >= JOIN_GAP
                for a, b in zip(g, g[1:])):
@@ -2063,8 +2058,9 @@ def group_at(L, i, secs, keep, total_s):
             else:
                 high = mid
         f = at_pace(high)
-        return f, gap
-    return None
+        if best is None or max(f) < max(best[0]) - 0.05:
+            best = (f, gap)
+    return best
 
 def match_loudness(mix, orig_path, SR):
     # the dub as loud as the original, peaks limited
@@ -2229,6 +2225,21 @@ def split_at_pauses(proj, L):
 HES_QUIET = 12  # dB under the speech level = silence
 HES_GAP = 0.15  # shortest pause that counts
 
+AUX = set(('naiz haiz da gara zara zarete dira nintzen zen '
+           'ginen zinen ziren dut duk dun du dugu duzu duzue '
+           'dute nuen zuen genuen zenuen zuten ditut ditu '
+           'ditugu dituzu dituzte zait zaizu zaio').split())
+
+def units(words):
+    # a verb and its auxiliary stay together
+    out = []
+    for w in words:
+        if out and norm(w) in AUX:
+            out[-1] += ' ' + w
+        else:
+            out.append(w)
+    return out
+
 def split_hesitation(proj, L, sounds):
     # "and... I... want to": one word on each short burst,
     # the rest when the speaker starts to flow
@@ -2245,9 +2256,9 @@ def split_hesitation(proj, L, sounds):
     loud = lv > np.percentile(lv, 90) - HES_QUIET
     out = []
     for x in L:
-        words = x['eu'].split()
+        words = units(x['eu'].split())
         s0, e0 = x['start'], x['end']
-        if x.get('part') or x.get('hand') or len(words) < 4 \
+        if x.get('part') or x.get('hand') or len(x['eu'].split()) < 4 \
                 or any(k['start'] < s0 + 2 and k['end'] > s0 - 0.3
                        for k in sounds):
             out.append(x)
@@ -2266,6 +2277,7 @@ def split_hesitation(proj, L, sounds):
         k = next((i for i, r in enumerate(runs)
                   if r[1] - r[0] >= 1.0), 0)
         if not (1 <= k <= 2
+                and len(words) > k
                 and all(r[1] - r[0] <= 0.8 for r in runs[:k])
                 and runs[0][0] <= s0 + 1.0
                 and runs[k][0] - runs[0][0] >= 1.0):
